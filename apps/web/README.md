@@ -1,4 +1,4 @@
-# AI PR Intelligence System â€” Web
+# AI PR Intelligence System — Web
 
 ### Smarter Code Reviews. Better Developer Experience.
 
@@ -70,4 +70,4 @@ The initial frontend foundation and dashboard navigation are implemented. Backen
 
 ---
 
-Part of AI PR Intelligence System.
+*Part of AI PR Intelligence System.*

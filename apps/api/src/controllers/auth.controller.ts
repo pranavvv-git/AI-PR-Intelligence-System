@@ -84,8 +84,8 @@ export const githubCallback = async (
             : undefined,
           refreshTokenExpiresAt: tokens.refresh_token_expires_in
             ? new Date(
-                Date.now() + tokens.refresh_token_expires_in * 1000
-              )
+              Date.now() + tokens.refresh_token_expires_in * 1000
+            )
             : undefined,
         },
       },
@@ -116,6 +116,36 @@ export const githubCallback = async (
     res.status(500).json({
       success: false,
       message: 'GitHub authentication failed',
+    });
+  }
+};
+export const getCurrentUser = async (
+  req: Request,
+  res: Response
+): Promise<void> => {
+  try {
+    const user = await User.findById(req.session.userId).select(
+      'username email avatarUrl githubId'
+    );
+
+    if (!user) {
+      res.status(404).json({
+        success: false,
+        message: 'User not found',
+      });
+      return;
+    }
+
+    res.status(200).json({
+      success: true,
+      user,
+    });
+  } catch (error) {
+    console.error('Get current user failed:', error);
+
+    res.status(500).json({
+      success: false,
+      message: 'Could not fetch user profile',
     });
   }
 };

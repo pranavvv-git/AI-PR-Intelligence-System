@@ -70,7 +70,7 @@ The initial frontend foundation and dashboard navigation are implemented. Backen
 
 ---
 
-*Part of AI PR Intelligence System.*
+Part of AI PR Intelligence System.
 ---
 
-*Part of AI PR Intelligence System.***
+*Part of AI PR Intelligence System.

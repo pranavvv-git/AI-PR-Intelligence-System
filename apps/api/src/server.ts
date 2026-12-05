@@ -4,13 +4,21 @@ import dotenv from 'dotenv';
 import connectDB from './config/db.js';
 import session from 'express-session';
 import authRoutes from './routes/auth.routes.js';
+import repositoryRoutes from './routes/repository.routes.js';
 
 dotenv.config();
 
 const app = express();
 
-app.use(cors());
+app.use(
+  cors({
+    origin: 'http://127.0.0.1:5173',
+    credentials: true,
+  })
+);
+
 app.use(express.json());
+
 app.use(
   session({
     secret: process.env.SESSION_SECRET!,
@@ -26,6 +34,7 @@ app.use(
 );
 
 app.use('/api/auth', authRoutes);
+app.use('/api/repositories', repositoryRoutes);
 
 app.get('/api/health', (_req, res) => {
   res.status(200).json({
@@ -50,4 +59,3 @@ const startServer = async () => {
 };
 
 startServer();
-

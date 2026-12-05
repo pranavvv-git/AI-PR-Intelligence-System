@@ -1,75 +1,73 @@
-# React + TypeScript + Vite
+# AI PR Intelligence System â€” Web
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+### Smarter Code Reviews. Better Developer Experience.
 
-Currently, two official plugins are available:
+**The frontend application for an intelligent pull request analysis and code intelligence platform.**
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+---
 
-## React Compiler
+## About
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+The web application provides a centralized dashboard for AI PR Intelligence System, bringing repository insights, pull request activity, and code intelligence into one interface.
 
-## Expanding the ESLint configuration
+## Built With
 
-If you are developing a production application, we recommend updating the configuration to enable type-aware lint rules:
+| Category | Technologies |
+|---|---|
+| **Frontend** | React, TypeScript |
+| **Styling** | Tailwind CSS |
+| **Build Tool** | Vite |
+| **Icons** | Lucide React |
+| **Code Quality** | ESLint |
 
-```js
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
+## Run Locally
 
-      // Remove tseslint.configs.recommended and replace with this
-      tseslint.configs.recommendedTypeChecked,
-      // Alternatively, use this for stricter rules
-      tseslint.configs.strictTypeChecked,
-      // Optionally, add this for stylistic rules
-      tseslint.configs.stylisticTypeChecked,
+**1. Navigate to the Web Application**
 
-      // Other configs...
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
-
+```bash
+cd apps/web
 ```
 
-You can also install [eslint-plugin-react-x](https://npmx.dev/package/eslint-plugin-react-x) and [eslint-plugin-react-dom](https://npmx.dev/package/eslint-plugin-react-dom) for React-specific lint rules:
+**2. Install Dependencies**
 
-```js
-// eslint.config.js
-import reactX from 'eslint-plugin-react-x'
-import reactDom from 'eslint-plugin-react-dom'
-
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-      // Enable lint rules for React
-      reactX.configs['recommended-typescript'],
-      // Enable lint rules for React DOM
-      reactDom.configs.recommended,
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
-
+```bash
+npm install
 ```
+
+**3. Start Development Server**
+
+```bash
+npm run dev
+```
+
+Open the local URL displayed in your terminal.
+
+**4. Build for Production**
+
+```bash
+npm run build
+```
+
+**5. Run Linter**
+
+```bash
+npm run lint
+```
+
+## Current Features
+
+- Dashboard interface
+- Sidebar navigation
+- Overview section
+- Pull Requests section
+- Repositories section
+- Code Intelligence section
+- Analytics section
+
+## Development Status
+
+The initial frontend foundation and dashboard navigation are implemented. Backend integration, GitHub connectivity, and AI-powered code analysis are planned for future development.
+
+---
+
+Part of AI PR Intelligence System.

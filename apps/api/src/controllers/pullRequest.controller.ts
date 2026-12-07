@@ -1,0 +1,150 @@
+import { Request, Response } from 'express';
+import User from '../models/User.js';
+import Repository from '../models/Repository.js';
+import PullRequest from '../models/PullRequest.js';
+import { getRepositoryPullRequests } from '../services/github.service.js';
+import { decryptToken } from '../services/tokenEncryption.service.js';
+
+export const syncPullRequests = async (
+  req: Request,
+  res: Response
+): Promise<void> => {
+  try {
+    const { repositoryId } = req.params;
+
+    const repository = await Repository.findOne({
+      _id: repositoryId,
+      userId: req.session.userId,
+    });
+
+    if (!repository) {
+      res.status(404).json({
+        success: false,
+        message: 'Repository not found',
+      });
+      return;
+    }
+
+    const user = await User.findById(req.session.userId).select(
+      '+githubAccessToken +githubAccessToken.encryptedData +githubAccessToken.iv +githubAccessToken.authTag'
+    );
+
+    if (!user || !user.githubAccessToken) {
+      res.status(401).json({
+        success: false,
+        message: 'GitHub account not connected',
+      });
+      return;
+    }
+
+    const { encryptedData, iv, authTag } = user.githubAccessToken;
+    const accessToken = decryptToken(encryptedData, iv, authTag);
+
+    const [owner, repo] = repository.fullName.split('/');
+
+    if (!owner || !repo) {
+      res.status(400).json({
+        success: false,
+        message: 'Invalid repository name',
+      });
+      return;
+    }
+
+    const githubPullRequests = await getRepositoryPullRequests(
+      owner,
+      repo,
+      accessToken
+    );
+
+    if (githubPullRequests.length > 0) {
+      await PullRequest.bulkWrite(
+        githubPullRequests.map((pr: any) => ({
+          updateOne: {
+            filter: {
+              repositoryId: repository._id,
+              githubPrId: pr.id,
+            },
+            update: {
+              $set: {
+                number: pr.number,
+                title: pr.title,
+                body: pr.body ?? undefined,
+                state: pr.state,
+                merged: Boolean(pr.merged_at),
+                author: {
+                  login: pr.user.login,
+                  avatarUrl: pr.user.avatar_url,
+                },
+                htmlUrl: pr.html_url,
+                headBranch: pr.head.ref,
+                baseBranch: pr.base.ref,
+                githubCreatedAt: pr.created_at,
+                githubUpdatedAt: pr.updated_at,
+                githubClosedAt: pr.closed_at,
+                githubMergedAt: pr.merged_at,
+              },
+            },
+            upsert: true,
+          },
+        }))
+      );
+    }
+
+    const pullRequests = await PullRequest.find({
+      repositoryId: repository._id,
+    }).sort({ githubUpdatedAt: -1 });
+
+    res.status(200).json({
+      success: true,
+      message: 'Pull requests synced successfully',
+      count: pullRequests.length,
+      pullRequests,
+    });
+  } catch (error) {
+    console.error('Pull request sync failed:', error);
+
+    res.status(500).json({
+      success: false,
+      message: 'Could not sync pull requests',
+    });
+  }
+};
+
+export const getPullRequests = async (
+  req: Request,
+  res: Response
+): Promise<void> => {
+  try {
+    const { repositoryId } = req.params;
+
+    const repository = await Repository.findOne({
+      _id: repositoryId,
+      userId: req.session.userId,
+    });
+
+    if (!repository) {
+      res.status(404).json({
+        success: false,
+        message: 'Repository not found',
+      });
+      return;
+    }
+
+    const pullRequests = await PullRequest.find({
+      repositoryId: repository._id,
+    }).sort({ githubUpdatedAt: -1 });
+
+    res.status(200).json({
+      success: true,
+      count: pullRequests.length,
+      pullRequests,
+    });
+  } catch (error) {
+    console.error('Pull request fetch failed:', error);
+
+    res.status(500).json({
+      success: false,
+      message: 'Could not fetch pull requests',
+    });
+  }
+};

@@ -1,71 +1,93 @@
-
 import mongoose, { Schema, Document } from 'mongoose';
 
-export interface IReview extends Document {
-  pullRequestId: mongoose.Types.ObjectId;
-  overallRisk: 'low' | 'medium' | 'high' | 'critical';
-  summary: string;
-  findings: {
-    title: string;
-    description: string;
-    severity: 'low' | 'medium' | 'high' | 'critical';
-    category: 'security' | 'performance' | 'bug' | 'maintainability';
-    filePath?: string;
-    lineNumber?: number;
-    suggestion?: string;
-  }[];
-  testRecommendations: string[];
-  status: 'pending' | 'completed' | 'failed';
+export interface IPullRequest extends Document {
+  repositoryId: mongoose.Types.ObjectId;
+  githubPrId: number;
+  number: number;
+  title: string;
+  body?: string;
+  state: 'open' | 'closed';
+  merged: boolean;
+  author: {
+    login: string;
+    avatarUrl?: string;
+  };
+  htmlUrl: string;
+  headBranch: string;
+  baseBranch: string;
+  githubCreatedAt: Date;
+  githubUpdatedAt: Date;
+  githubClosedAt?: Date;
+  githubMergedAt?: Date;
 }
 
-const reviewSchema = new Schema<IReview>(
+const pullRequestSchema = new Schema<IPullRequest>(
   {
-    pullRequestId: {
+    repositoryId: {
       type: Schema.Types.ObjectId,
-      ref: 'PullRequest',
+      ref: 'Repository',
       required: true,
     },
-    overallRisk: {
-      type: String,
-      enum: ['low', 'medium', 'high', 'critical'],
-      default: 'low',
+    githubPrId: {
+      type: Number,
+      required: true,
     },
-    summary: {
+    number: {
+      type: Number,
+      required: true,
+    },
+    title: {
       type: String,
       required: true,
     },
-    findings: [
-      {
-        title: { type: String, required: true },
-        description: { type: String, required: true },
-        severity: {
-          type: String,
-          enum: ['low', 'medium', 'high', 'critical'],
-          required: true,
-        },
-        category: {
-          type: String,
-          enum: ['security', 'performance', 'bug', 'maintainability'],
-          required: true,
-        },
-        filePath: String,
-        lineNumber: Number,
-        suggestion: String,
-      },
-    ],
-    testRecommendations: {
-      type: [String],
-      default: [],
-    },
-    status: {
+    body: String,
+    state: {
       type: String,
-      enum: ['pending', 'completed', 'failed'],
-      default: 'pending',
+      enum: ['open', 'closed'],
+      required: true,
     },
+    merged: {
+      type: Boolean,
+      default: false,
+    },
+    author: {
+      login: { type: String, required: true },
+      avatarUrl: String,
+    },
+    htmlUrl: {
+      type: String,
+      required: true,
+    },
+    headBranch: {
+      type: String,
+      required: true,
+    },
+    baseBranch: {
+      type: String,
+      required: true,
+    },
+    githubCreatedAt: {
+      type: Date,
+      required: true,
+    },
+    githubUpdatedAt: {
+      type: Date,
+      required: true,
+    },
+    githubClosedAt: Date,
+    githubMergedAt: Date,
   },
   { timestamps: true }
 );
 
-const Review = mongoose.model<IReview>('Review', reviewSchema);
+pullRequestSchema.index(
+  { repositoryId: 1, githubPrId: 1 },
+  { unique: true }
+);
 
-export default Review;
+const PullRequest = mongoose.model<IPullRequest>(
+  'PullRequest',
+  pullRequestSchema
+);
+
+export default PullRequest;

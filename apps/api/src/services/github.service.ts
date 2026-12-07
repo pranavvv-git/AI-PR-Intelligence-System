@@ -43,6 +43,26 @@ export const getRepositoryPullRequests = async (
   return response.data;
 };
 
+export const getPullRequestDiff = async (
+  owner: string,
+  repo: string,
+  pullNumber: number,
+  accessToken: string
+): Promise<string> => {
+  const response = await githubApi.get(
+    `/repos/${owner}/${repo}/pulls/${pullNumber}`,
+    {
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        Accept: 'application/vnd.github.diff',
+      },
+      responseType: 'text',
+    }
+  );
+
+  return response.data;
+};
+
 interface GitHubTokenResponse {
   access_token: string;
   token_type: string;

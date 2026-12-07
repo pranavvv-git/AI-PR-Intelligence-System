@@ -1,9 +1,16 @@
+
 import { Request, Response } from 'express';
 import User from '../models/User.js';
 import Repository from '../models/Repository.js';
 import PullRequest from '../models/PullRequest.js';
-import { getRepositoryPullRequests } from '../services/github.service.js';
+
+import {
+  getRepositoryPullRequests,
+  getPullRequestDiff,
+} from '../services/github.service.js';
+
 import { decryptToken } from '../services/tokenEncryption.service.js';
+import { reviewPullRequestDiff } from '../services/aiReview.service.js';
 
 export const syncPullRequests = async (
   req: Request,
@@ -72,8 +79,8 @@ export const syncPullRequests = async (
                 state: pr.state,
                 merged: Boolean(pr.merged_at),
                 author: {
-                  login: pr.user.login,
-                  avatarUrl: pr.user.avatar_url,
+                  login: pr.user?.login ?? 'unknown',
+                  avatarUrl: pr.user?.avatar_url ?? '',
                 },
                 htmlUrl: pr.html_url,
                 headBranch: pr.head.ref,
@@ -145,6 +152,173 @@ export const getPullRequests = async (
     res.status(500).json({
       success: false,
       message: 'Could not fetch pull requests',
+    });
+  }
+};
+
+export const getPullRequestCodeDiff = async (
+  req: Request,
+  res: Response
+): Promise<void> => {
+  try {
+    const { repositoryId, pullNumber } = req.params;
+    const parsedPullNumber = Number(pullNumber);
+
+    if (!Number.isInteger(parsedPullNumber) || parsedPullNumber <= 0) {
+      res.status(400).json({
+        success: false,
+        message: 'Invalid pull request number',
+      });
+      return;
+    }
+
+    const repository = await Repository.findOne({
+      _id: repositoryId,
+      userId: req.session.userId,
+    });
+
+    if (!repository) {
+      res.status(404).json({
+        success: false,
+        message: 'Repository not found',
+      });
+      return;
+    }
+
+    const user = await User.findById(req.session.userId).select(
+      '+githubAccessToken +githubAccessToken.encryptedData +githubAccessToken.iv +githubAccessToken.authTag'
+    );
+
+    if (!user || !user.githubAccessToken) {
+      res.status(401).json({
+        success: false,
+        message: 'GitHub account not connected',
+      });
+      return;
+    }
+
+    const { encryptedData, iv, authTag } = user.githubAccessToken;
+    const accessToken = decryptToken(encryptedData, iv, authTag);
+
+    const [owner, repo] = repository.fullName.split('/');
+
+    if (!owner || !repo) {
+      res.status(400).json({
+        success: false,
+        message: 'Invalid repository name',
+      });
+      return;
+    }
+
+    const diff = await getPullRequestDiff(
+      owner,
+      repo,
+      parsedPullNumber,
+      accessToken
+    );
+
+    res.status(200).json({
+      success: true,
+      pullNumber: parsedPullNumber,
+      diff,
+    });
+  } catch (error) {
+    console.error('Pull request diff fetch failed:', error);
+
+    res.status(500).json({
+      success: false,
+      message: 'Could not fetch pull request diff',
+    });
+  }
+};
+
+export const runPullRequestReview = async (
+  req: Request,
+  res: Response
+): Promise<void> => {
+  try {
+    const { repositoryId, pullNumber } = req.params;
+    const parsedPullNumber = Number(pullNumber);
+
+    if (!Number.isInteger(parsedPullNumber) || parsedPullNumber <= 0) {
+      res.status(400).json({
+        success: false,
+        message: 'Invalid pull request number',
+      });
+      return;
+    }
+
+    const repository = await Repository.findOne({
+      _id: repositoryId,
+      userId: req.session.userId,
+    });
+
+    if (!repository) {
+      res.status(404).json({
+        success: false,
+        message: 'Repository not found',
+      });
+      return;
+    }
+
+    const pullRequest = await PullRequest.findOne({
+      repositoryId: repository._id,
+      number: parsedPullNumber,
+    });
+
+    if (!pullRequest) {
+      res.status(404).json({
+        success: false,
+        message: 'Pull request not found. Sync pull requests first.',
+      });
+      return;
+    }
+
+    const user = await User.findById(req.session.userId).select(
+      '+githubAccessToken +githubAccessToken.encryptedData +githubAccessToken.iv +githubAccessToken.authTag'
+    );
+
+    if (!user || !user.githubAccessToken) {
+      res.status(401).json({
+        success: false,
+        message: 'GitHub account not connected',
+      });
+      return;
+    }
+
+    const { encryptedData, iv, authTag } = user.githubAccessToken;
+    const accessToken = decryptToken(encryptedData, iv, authTag);
+
+    const [owner, repo] = repository.fullName.split('/');
+
+    if (!owner || !repo) {
+      res.status(400).json({
+        success: false,
+        message: 'Invalid repository name',
+      });
+      return;
+    }
+
+    const diff = await getPullRequestDiff(
+      owner,
+      repo,
+      parsedPullNumber,
+      accessToken
+    );
+
+    const review = await reviewPullRequestDiff(diff);
+
+    res.status(200).json({
+      success: true,
+      pullNumber: parsedPullNumber,
+      review,
+    });
+  } catch (error) {
+    console.error('AI pull request review failed:', error);
+
+    res.status(500).json({
+      success: false,
+      message: 'Could not complete AI code review',
     });
   }
 };

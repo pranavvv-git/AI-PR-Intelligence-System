@@ -19,6 +19,7 @@ import {
   Lock,
   Globe,
 } from 'lucide-react'
+import PullRequests from './components/PullRequests'
 
 const API_URL = 'http://127.0.0.1:5000/api'
 
@@ -122,6 +123,7 @@ function App() {
           <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-500/15 text-indigo-400">
             <ShieldCheck size={23} />
           </div>
+
           <div>
             <h1 className="text-sm font-semibold text-white">
               AI PR Intelligence
@@ -143,11 +145,10 @@ function App() {
                 key={item.label}
                 type="button"
                 onClick={() => setActivePage(item.label)}
-                className={`flex w-full items-center gap-3 rounded-lg px-3 py-3 text-sm transition ${
-                  activePage === item.label
+                className={`flex w-full items-center gap-3 rounded-lg px-3 py-3 text-sm transition ${activePage === item.label
                     ? 'bg-indigo-500/10 font-medium text-indigo-400'
                     : 'text-slate-400 hover:bg-white/[0.04] hover:text-white'
-                }`}
+                  }`}
               >
                 <item.icon size={18} />
                 {item.label}
@@ -226,6 +227,7 @@ function App() {
               ) : (
                 <Plus size={15} />
               )}
+
               {repoLoading
                 ? 'Syncing...'
                 : user
@@ -460,33 +462,37 @@ function App() {
             </section>
           )}
 
-          {activePage !== 'Overview' && activePage !== 'Repositories' && (
-            <section className="rounded-xl border border-white/[0.07] bg-[#101725] p-8">
-              <p className="text-xs font-medium uppercase tracking-wider text-indigo-400">
-                Workspace
-              </p>
-              <h2 className="mt-3 text-2xl font-semibold text-white">
-                {activePage}
-              </h2>
-              <p className="mt-2 text-sm text-slate-400">
-                {activePage === 'Pull Requests'
-                  ? 'Review pull requests from your connected repositories.'
-                  : activePage === 'Code Intelligence'
+          {activePage === 'Pull Requests' && (
+            <PullRequests repositories={repositories} />
+          )}
+
+          {activePage !== 'Overview' &&
+            activePage !== 'Repositories' &&
+            activePage !== 'Pull Requests' && (
+              <section className="rounded-xl border border-white/[0.07] bg-[#101725] p-8">
+                <p className="text-xs font-medium uppercase tracking-wider text-indigo-400">
+                  Workspace
+                </p>
+                <h2 className="mt-3 text-2xl font-semibold text-white">
+                  {activePage}
+                </h2>
+                <p className="mt-2 text-sm text-slate-400">
+                  {activePage === 'Code Intelligence'
                     ? 'Explore code quality insights and intelligent analysis.'
                     : activePage === 'Analytics'
                       ? 'Track review activity, code quality and release risk trends.'
                       : 'Manage your workspace preferences.'}
-              </p>
-              <div className="mt-8 rounded-lg border border-dashed border-white/10 p-8 text-center">
-                <p className="text-sm font-medium text-slate-300">
-                  Nothing to display yet
                 </p>
-                <p className="mt-2 text-xs text-slate-500">
-                  This section will be available as we build the project features.
-                </p>
-              </div>
-            </section>
-          )}
+                <div className="mt-8 rounded-lg border border-dashed border-white/10 p-8 text-center">
+                  <p className="text-sm font-medium text-slate-300">
+                    Nothing to display yet
+                  </p>
+                  <p className="mt-2 text-xs text-slate-500">
+                    This section will be available as we build the project features.
+                  </p>
+                </div>
+              </section>
+            )}
 
           {repoError && activePage === 'Overview' && (
             <p className="rounded-lg border border-red-500/20 bg-red-500/10 p-3 text-sm text-red-300">

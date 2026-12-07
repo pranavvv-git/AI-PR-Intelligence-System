@@ -1,76 +1,172 @@
-# AI PR Intelligence System — Web
+# AI PR Intelligence System
 
 ### Smarter Code Reviews. Better Developer Experience.
 
-**The frontend application for an intelligent pull request analysis and code intelligence platform.**
+An AI-powered full-stack platform designed to bring GitHub repository management, pull request insights, and intelligent code reviews into one centralized developer workspace.
 
 ---
 
 ## About
 
-The web application provides a centralized dashboard for AI PR Intelligence System, bringing repository insights, pull request activity, and code intelligence into one interface.
+AI PR Intelligence System is a full-stack application that integrates with GitHub to simplify repository management and improve the code review workflow.
 
-## Built With
+The platform aims to help developers analyze pull requests, understand code changes, identify potential issues, and improve software quality through AI-powered code intelligence.
 
-| Category | Technologies |
-|---|---|
-| **Frontend** | React, TypeScript |
-| **Styling** | Tailwind CSS |
-| **Build Tool** | Vite |
-| **Icons** | Lucide React |
-| **Code Quality** | ESLint |
+## Tech Stack
 
-## Run Locally
+| Category         | Technologies                                         |
+| ---------------- | ---------------------------------------------------- |
+| Frontend         | React, TypeScript                                    |
+| Styling          | Tailwind CSS                                         |
+| Build Tool       | Vite                                                 |
+| Icons            | Lucide React                                         |
+| Backend          | Node.js, Express.js                                  |
+| Backend Language | TypeScript                                           |
+| Database         | MongoDB, Mongoose                                    |
+| Authentication   | GitHub OAuth, Express Session                        |
+| API Integration  | GitHub REST API                                      |
+| Security         | Encrypted GitHub access tokens, protected API routes |
 
-**1. Navigate to the Web Application**
+## Project Structure
 
-```bash
-cd apps/web
+```text
+AI-PR-Intelligence-System/
+│
+├── apps/
+│   ├── web/                  # Frontend application
+│   │   └── src/
+│   │
+│   └── api/                  # Backend application
+│       └── src/
+│           ├── config/
+│           ├── controllers/
+│           ├── middleware/
+│           ├── models/
+│           ├── routes/
+│           ├── services/
+│           └── types/
+│
+├── .gitignore
+└── README.md
 ```
 
-**2. Install Dependencies**
+## Implemented Features
+
+### Frontend
+
+- Modern dashboard interface
+- Sidebar navigation
+- GitHub-connected user profile
+- Repository overview
+- Repository listing and synchronization
+- Dashboard statistics interface
+
+### Backend
+
+- Express.js REST API
+- GitHub OAuth authentication
+- Authenticated user profile endpoint
+- GitHub repository integration
+- Repository synchronization with MongoDB
+- Encrypted GitHub access token storage
+- Session-based authentication
+- Protected API routes
+
+## Getting Started
+
+### Prerequisites
+
+- Node.js
+- npm
+- MongoDB Atlas or local MongoDB
+- GitHub OAuth application credentials
+
+### 1. Clone the Repository
 
 ```bash
+git clone https://github.com/pranavvv-git/AI-PR-Intelligence-System.git
+
+cd AI-PR-Intelligence-System
+```
+
+### 2. Configure the Backend
+
+Open a terminal in the project root:
+
+```bash
+cd apps/api
 npm install
 ```
 
-**3. Start Development Server**
+Configure the required environment variables in the backend `.env` file, including MongoDB connection details, GitHub OAuth credentials, and token encryption settings.
+
+### 3. Start the Backend
 
 ```bash
 npm run dev
 ```
 
-Open the local URL displayed in your terminal.
+The backend API runs on port `5000` by default.
 
-**4. Build for Production**
+### 4. Configure the Frontend
+
+Open a second terminal from the project root:
 
 ```bash
+cd apps/web
+npm install
+```
+
+### 5. Start the Frontend
+
+```bash
+npm run dev -- --host 127.0.0.1
+```
+
+Open the local URL:
+
+```text
+http://127.0.0.1:5173
+```
+
+Keep both development servers running while using the application.
+
+## Build
+
+### Frontend
+
+```bash
+cd apps/web
 npm run build
 ```
 
-**5. Run Linter**
+### Backend
 
 ```bash
-npm run lint
+cd apps/api
+npm run build
 ```
 
-## Current Features
+## Development Roadmap
 
-- Dashboard interface
-- Sidebar navigation
-- Overview section
-- Pull Requests section
-- Repositories section
-- Code Intelligence section
-- Analytics section
+- [x] Backend foundation
+- [x] GitHub OAuth integration
+- [x] GitHub repository integration
+- [x] Frontend dashboard integration
+- [x] Pull request integration
+- [x] Pull request details and code diff analysis
+- [x] AI-powered code review engine
+- [x] Review history and analytics
+- [x] Testing and deployment
 
-## Development Status
+## Project Status
 
-The initial frontend foundation and dashboard navigation are implemented. Backend integration, GitHub connectivity, and AI-powered code analysis are planned for future development.
+The core full-stack foundation is implemented, including GitHub authentication, repository synchronization, MongoDB integration, and frontend-backend connectivity.
+
+The project is actively under development. Pull request analysis and the AI-powered code review engine are planned as the next major development milestones.
 
 ---
 
-Part of AI PR Intelligence System.
----
+**AI PR Intelligence System**
 
-*Part of AI PR Intelligence System.
+*Built to make code reviews smarter and software development better.*

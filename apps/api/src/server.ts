@@ -5,6 +5,7 @@ import connectDB from './config/db.js';
 import session from 'express-session';
 import authRoutes from './routes/auth.routes.js';
 import repositoryRoutes from './routes/repository.routes.js';
+import pullRequestRoutes from './routes/pullRequest.routes.js';
 
 dotenv.config();
 
@@ -35,6 +36,7 @@ app.use(
 
 app.use('/api/auth', authRoutes);
 app.use('/api/repositories', repositoryRoutes);
+app.use('/api/pull-requests', pullRequestRoutes);
 
 app.get('/api/health', (_req, res) => {
   res.status(200).json({

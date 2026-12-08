@@ -307,10 +307,18 @@ export const runPullRequestReview = async (
 
     const review = await reviewPullRequestDiff(diff);
 
+    // Save AI review results in MongoDB.
+    pullRequest.aiReview = {
+      ...review,
+      reviewedAt: new Date(),
+    };
+
+    await pullRequest.save();
+
     res.status(200).json({
       success: true,
       pullNumber: parsedPullNumber,
-      review,
+      review: pullRequest.aiReview,
     });
   } catch (error: any) {
     console.error('AI pull request review failed:', {

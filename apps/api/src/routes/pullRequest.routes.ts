@@ -1,9 +1,11 @@
 import { Router } from 'express';
+
 import {
   syncPullRequests,
   getPullRequests,
   getPullRequestCodeDiff,
   runPullRequestReview,
+  runPullRequestSecurityAnalysis,
 } from '../controllers/pullRequest.controller.js';
 
 import { requireAuth } from '../middleware/auth.middleware.js';
@@ -16,6 +18,12 @@ router.post(
   '/:repositoryId/:pullNumber/review',
   requireAuth,
   runPullRequestReview
+);
+
+router.post(
+  '/:repositoryId/:pullNumber/security-analysis',
+  requireAuth,
+  runPullRequestSecurityAnalysis
 );
 
 router.get(

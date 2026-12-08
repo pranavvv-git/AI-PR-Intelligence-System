@@ -11,6 +11,7 @@ import {
   ShieldAlert,
   Gauge,
 } from 'lucide-react'
+import SecurityAnalysis from './SecurityAnalysis'
 
 const API_URL = 'http://127.0.0.1:5000/api'
 
@@ -37,6 +38,22 @@ type AIReviewResult = {
   reviewedAt?: string
 }
 
+type SecurityReview = {
+  summary: string
+  riskLevel: 'critical' | 'high' | 'medium' | 'low'
+  findings: {
+    severity: 'critical' | 'high' | 'medium' | 'low'
+    category: string
+    title: string
+    description: string
+    file: string
+    suggestion: string
+    confidence: number
+    source: 'ai' | 'rule-based'
+  }[]
+  analyzedAt: string
+}
+
 type PullRequest = {
   _id: string
   number: number
@@ -54,6 +71,7 @@ type PullRequest = {
   githubCreatedAt: string
   githubUpdatedAt: string
   aiReview?: AIReviewResult
+  securityReview?: SecurityReview
 }
 
 type Props = {
@@ -544,6 +562,13 @@ function PullRequests({ repositories }: Props) {
                           )}
                         </div>
                       )}
+
+                      <SecurityAnalysis
+                        key={`${selectedRepositoryId}-${pr.number}`}
+                        repositoryId={selectedRepositoryId}
+                        pullNumber={pr.number}
+                        initialReview={pr.securityReview}
+                      />
                     </div>
                   )
                 })}

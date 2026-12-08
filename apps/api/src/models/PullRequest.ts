@@ -19,6 +19,7 @@ export interface IPullRequest extends Document {
   githubUpdatedAt: Date;
   githubClosedAt?: Date;
   githubMergedAt?: Date;
+
   aiReview?: {
     summary: string;
     qualityScore: number;
@@ -32,6 +33,30 @@ export interface IPullRequest extends Document {
       suggestion: string;
     }[];
     reviewedAt: Date;
+  };
+
+  securityReview?: {
+    summary: string;
+    riskLevel: 'low' | 'medium' | 'high' | 'critical';
+    findings: {
+      severity: 'critical' | 'high' | 'medium' | 'low';
+      category:
+      | 'sensitive_data'
+      | 'configuration'
+      | 'injection'
+      | 'authentication'
+      | 'authorization'
+      | 'input_validation'
+      | 'cryptography'
+      | 'other';
+      title: string;
+      description: string;
+      file: string;
+      suggestion: string;
+      confidence: number;
+      source: 'ai' | 'rule-based';
+    }[];
+    analyzedAt: Date;
   };
 }
 
@@ -63,6 +88,7 @@ const pullRequestSchema = new Schema<IPullRequest>(
     githubUpdatedAt: { type: Date, required: true },
     githubClosedAt: Date,
     githubMergedAt: Date,
+
     aiReview: {
       summary: String,
       qualityScore: { type: Number, min: 0, max: 100 },
@@ -87,6 +113,49 @@ const pullRequestSchema = new Schema<IPullRequest>(
         },
       ],
       reviewedAt: Date,
+    },
+
+    securityReview: {
+      summary: String,
+      riskLevel: {
+        type: String,
+        enum: ['low', 'medium', 'high', 'critical'],
+      },
+      findings: [
+        {
+          severity: {
+            type: String,
+            enum: ['critical', 'high', 'medium', 'low'],
+          },
+          category: {
+            type: String,
+            enum: [
+              'sensitive_data',
+              'configuration',
+              'injection',
+              'authentication',
+              'authorization',
+              'input_validation',
+              'cryptography',
+              'other',
+            ],
+          },
+          title: String,
+          description: String,
+          file: String,
+          suggestion: String,
+          confidence: {
+            type: Number,
+            min: 0,
+            max: 1,
+          },
+          source: {
+            type: String,
+            enum: ['ai', 'rule-based'],
+          },
+        },
+      ],
+      analyzedAt: Date,
     },
   },
   { timestamps: true }

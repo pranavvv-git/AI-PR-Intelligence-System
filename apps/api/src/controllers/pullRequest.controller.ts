@@ -10,6 +10,7 @@ import {
 
 import { decryptToken } from '../services/tokenEncryption.service.js';
 import { reviewPullRequestDiff } from '../services/aiReview.service.js';
+import { runSecurityAnalysis } from '../services/securityEngine.service.js';
 
 export const syncPullRequests = async (
   req: Request,
@@ -307,7 +308,6 @@ export const runPullRequestReview = async (
 
     const review = await reviewPullRequestDiff(diff);
 
-    // Save AI review results in MongoDB.
     pullRequest.aiReview = {
       ...review,
       reviewedAt: new Date(),
@@ -330,6 +330,105 @@ export const runPullRequestReview = async (
     res.status(500).json({
       success: false,
       message: 'Could not complete AI code review',
+    });
+  }
+};
+
+export const runPullRequestSecurityAnalysis = async (
+  req: Request,
+  res: Response
+): Promise<void> => {
+  try {
+    const { repositoryId, pullNumber } = req.params;
+    const parsedPullNumber = Number(pullNumber);
+
+    if (!Number.isInteger(parsedPullNumber) || parsedPullNumber <= 0) {
+      res.status(400).json({
+        success: false,
+        message: 'Invalid pull request number',
+      });
+      return;
+    }
+
+    const repository = await Repository.findOne({
+      _id: repositoryId,
+      userId: req.session.userId,
+    });
+
+    if (!repository) {
+      res.status(404).json({
+        success: false,
+        message: 'Repository not found',
+      });
+      return;
+    }
+
+    const pullRequest = await PullRequest.findOne({
+      repositoryId: repository._id,
+      number: parsedPullNumber,
+    });
+
+    if (!pullRequest) {
+      res.status(404).json({
+        success: false,
+        message: 'Pull request not found. Sync pull requests first.',
+      });
+      return;
+    }
+
+    const user = await User.findById(req.session.userId).select(
+      '+githubAccessToken +githubAccessToken.encryptedData +githubAccessToken.iv +githubAccessToken.authTag'
+    );
+
+    if (!user || !user.githubAccessToken) {
+      res.status(401).json({
+        success: false,
+        message: 'GitHub account not connected',
+      });
+      return;
+    }
+
+    const { encryptedData, iv, authTag } = user.githubAccessToken;
+    const accessToken = decryptToken(encryptedData, iv, authTag);
+
+    const [owner, repo] = repository.fullName.split('/');
+
+    if (!owner || !repo) {
+      res.status(400).json({
+        success: false,
+        message: 'Invalid repository name',
+      });
+      return;
+    }
+
+    const diff = await getPullRequestDiff(
+      owner,
+      repo,
+      parsedPullNumber,
+      accessToken
+    );
+
+    const securityReview = await runSecurityAnalysis(diff);
+
+    pullRequest.securityReview = securityReview;
+
+    await pullRequest.save();
+
+    res.status(200).json({
+      success: true,
+      pullNumber: parsedPullNumber,
+      securityReview: pullRequest.securityReview,
+    });
+  } catch (error: any) {
+    console.error('Pull request security analysis failed:', {
+      message: error.message,
+      status: error.response?.status,
+      data: error.response?.data,
+    });
+
+    res.status(500).json({
+      success: false,
+      message: 'Could not complete security analysis',
     });
   }
 };

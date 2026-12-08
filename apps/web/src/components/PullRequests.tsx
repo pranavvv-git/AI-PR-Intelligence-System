@@ -1,3 +1,4 @@
+
 import { useEffect, useState } from 'react'
 import {
   GitPullRequest,
@@ -12,6 +13,7 @@ import {
   Gauge,
 } from 'lucide-react'
 import SecurityAnalysis from './SecurityAnalysis'
+import ReviewHistory from './ReviewHistory'
 
 const API_URL = 'http://127.0.0.1:5000/api'
 
@@ -409,13 +411,12 @@ function PullRequests({ repositories }: Props) {
 
                         <div className="flex shrink-0 flex-col items-start gap-2 sm:items-end">
                           <span
-                            className={`rounded-full border px-2.5 py-1 text-[11px] ${
-                              pr.merged
+                            className={`rounded-full border px-2.5 py-1 text-[11px] ${pr.merged
                                 ? 'border-purple-500/20 bg-purple-500/10 text-purple-300'
                                 : pr.state === 'open'
                                   ? 'border-emerald-500/20 bg-emerald-500/10 text-emerald-300'
                                   : 'border-slate-500/20 bg-slate-500/10 text-slate-400'
-                            }`}
+                              }`}
                           >
                             {pr.merged
                               ? 'Merged'
@@ -568,6 +569,12 @@ function PullRequests({ repositories }: Props) {
                         repositoryId={selectedRepositoryId}
                         pullNumber={pr.number}
                         initialReview={pr.securityReview}
+                      />
+
+                      <ReviewHistory
+                        key={`${selectedRepositoryId}-${pr.number}-${review?.reviewedAt || 'initial'}`}
+                        repositoryId={selectedRepositoryId}
+                        pullNumber={pr.number}
                       />
                     </div>
                   )

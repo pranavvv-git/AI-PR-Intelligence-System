@@ -6,6 +6,7 @@ import {
   getPullRequestCodeDiff,
   runPullRequestReview,
   runPullRequestSecurityAnalysis,
+  getPullRequestReviewHistory,
 } from '../controllers/pullRequest.controller.js';
 
 import { requireAuth } from '../middleware/auth.middleware.js';
@@ -30,6 +31,12 @@ router.get(
   '/:repositoryId/:pullNumber/diff',
   requireAuth,
   getPullRequestCodeDiff
+);
+
+router.get(
+  '/:repositoryId/:pullNumber/history',
+  requireAuth,
+  getPullRequestReviewHistory
 );
 
 router.get('/:repositoryId', requireAuth, getPullRequests);

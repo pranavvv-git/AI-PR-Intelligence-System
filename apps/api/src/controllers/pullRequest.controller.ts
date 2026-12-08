@@ -2,6 +2,7 @@ import { Request, Response } from 'express';
 import User from '../models/User.js';
 import Repository from '../models/Repository.js';
 import PullRequest from '../models/PullRequest.js';
+import ReviewHistory from '../models/ReviewHistory.js';
 
 import {
   getRepositoryPullRequests,
@@ -307,13 +308,24 @@ export const runPullRequestReview = async (
     );
 
     const review = await reviewPullRequestDiff(diff);
+    const reviewedAt = new Date();
 
     pullRequest.aiReview = {
       ...review,
-      reviewedAt: new Date(),
+      reviewedAt,
     };
 
     await pullRequest.save();
+
+    await ReviewHistory.create({
+      pullRequestId: pullRequest._id,
+      reviewType: 'ai',
+      summary: review.summary,
+      qualityScore: review.qualityScore,
+      riskLevel: review.riskLevel,
+      findings: review.findings,
+      reviewedAt,
+    });
 
     res.status(200).json({
       success: true,
@@ -414,6 +426,15 @@ export const runPullRequestSecurityAnalysis = async (
 
     await pullRequest.save();
 
+    await ReviewHistory.create({
+      pullRequestId: pullRequest._id,
+      reviewType: 'security',
+      summary: securityReview.summary,
+      riskLevel: securityReview.riskLevel,
+      findings: securityReview.findings,
+      reviewedAt: securityReview.analyzedAt,
+    });
+
     res.status(200).json({
       success: true,
       pullNumber: parsedPullNumber,
@@ -429,6 +450,67 @@ export const runPullRequestSecurityAnalysis = async (
     res.status(500).json({
       success: false,
       message: 'Could not complete security analysis',
+    });
+  }
+};
+
+export const getPullRequestReviewHistory = async (
+  req: Request,
+  res: Response
+): Promise<void> => {
+  try {
+    const { repositoryId, pullNumber } = req.params;
+    const parsedPullNumber = Number(pullNumber);
+
+    if (!Number.isInteger(parsedPullNumber) || parsedPullNumber <= 0) {
+      res.status(400).json({
+        success: false,
+        message: 'Invalid pull request number',
+      });
+      return;
+    }
+
+    const repository = await Repository.findOne({
+      _id: repositoryId,
+      userId: req.session.userId,
+    });
+
+    if (!repository) {
+      res.status(404).json({
+        success: false,
+        message: 'Repository not found',
+      });
+      return;
+    }
+
+    const pullRequest = await PullRequest.findOne({
+      repositoryId: repository._id,
+      number: parsedPullNumber,
+    });
+
+    if (!pullRequest) {
+      res.status(404).json({
+        success: false,
+        message: 'Pull request not found',
+      });
+      return;
+    }
+    const history = await ReviewHistory.find({
+      pullRequestId: pullRequest._id,
+    }).sort({ reviewedAt: -1 });
+
+    res.status(200).json({
+      success: true,
+      pullNumber: parsedPullNumber,
+      count: history.length,
+      history,
+    });
+  } catch (error) {
+    console.error('Review history fetch failed:', error);
+
+    res.status(500).json({
+      success: false,
+      message: 'Could not fetch review history',
     });
   }
 };

@@ -1,6 +1,15 @@
 
 import { useEffect, useState } from 'react'
-import { GitPullRequest, RefreshCw, ExternalLink, GitBranch } from 'lucide-react'
+import {
+  GitPullRequest,
+  RefreshCw,
+  ExternalLink,
+  GitBranch,
+  Sparkles,
+  AlertCircle,
+  CheckCircle2,
+  Loader2,
+} from 'lucide-react'
 
 const API_URL = 'http://127.0.0.1:5000/api'
 
@@ -8,6 +17,20 @@ type Repository = {
   _id: string
   name: string
   fullName: string
+}
+
+type Finding = {
+  severity: 'critical' | 'high' | 'medium' | 'low'
+  category: 'bug' | 'security' | 'performance' | 'quality'
+  title: string
+  description: string
+  file: string
+  suggestion: string
+}
+
+type AIReviewResult = {
+  summary: string
+  findings: Finding[]
 }
 
 type PullRequest = {
@@ -37,6 +60,10 @@ function PullRequests({ repositories }: Props) {
   const [pullRequests, setPullRequests] = useState<PullRequest[]>([])
   const [loading, setLoading] = useState(false)
   const [syncing, setSyncing] = useState(false)
+  const [reviewingPR, setReviewingPR] = useState<number | null>(null)
+  const [reviewResults, setReviewResults] = useState<
+    Record<number, AIReviewResult>
+  >({})
   const [error, setError] = useState('')
 
   useEffect(() => {
@@ -111,9 +138,60 @@ function PullRequests({ repositories }: Props) {
     }
   }
 
+  const runAIReview = async (pullNumber: number) => {
+    if (!selectedRepositoryId) return
+
+    setReviewingPR(pullNumber)
+    setError('')
+
+    setReviewResults((previous) => {
+      const updated = { ...previous }
+      delete updated[pullNumber]
+      return updated
+    })
+
+    try {
+      const response = await fetch(
+        `${API_URL}/pull-requests/${selectedRepositoryId}/${pullNumber}/review`,
+        {
+          method: 'POST',
+          credentials: 'include',
+        }
+      )
+
+      const data = await response.json()
+
+      if (!response.ok) {
+        throw new Error(data.message || 'AI review failed')
+      }
+
+      if (!data.review || !Array.isArray(data.review.findings)) {
+        throw new Error('Invalid AI review response')
+      }
+
+      setReviewResults((previous) => ({
+        ...previous,
+        [pullNumber]: data.review,
+      }))
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : 'Could not complete AI review'
+      )
+    } finally {
+      setReviewingPR(null)
+    }
+  }
+
   const selectedRepository = repositories.find(
     (repo) => repo._id === selectedRepositoryId
   )
+
+  const severityStyles: Record<string, string> = {
+    critical: 'border-red-500/20 bg-red-500/10 text-red-300',
+    high: 'border-orange-500/20 bg-orange-500/10 text-orange-300',
+    medium: 'border-yellow-500/20 bg-yellow-500/10 text-yellow-300',
+    low: 'border-slate-500/20 bg-slate-500/10 text-slate-300',
+  }
 
   return (
     <section className="space-y-6">
@@ -123,7 +201,7 @@ function PullRequests({ repositories }: Props) {
             Pull Requests
           </h2>
           <p className="mt-1 text-sm text-slate-500">
-            Track pull requests from your connected GitHub repositories.
+            Track pull requests and analyze code with AI.
           </p>
         </div>
 
@@ -142,10 +220,7 @@ function PullRequests({ repositories }: Props) {
 
       {repositories.length === 0 ? (
         <div className="rounded-xl border border-white/[0.07] bg-[#101725] p-10 text-center">
-          <GitPullRequest
-            size={30}
-            className="mx-auto text-slate-500"
-          />
+          <GitPullRequest size={30} className="mx-auto text-slate-500" />
           <p className="mt-3 text-sm text-white">
             No repositories available
           </p>
@@ -162,9 +237,10 @@ function PullRequests({ repositories }: Props) {
 
             <select
               value={selectedRepositoryId}
-              onChange={(event) =>
+              onChange={(event) => {
                 setSelectedRepositoryId(event.target.value)
-              }
+                setReviewResults({})
+              }}
               className="w-full rounded-lg border border-white/10 bg-[#0c111c] px-4 py-3 text-sm text-white outline-none focus:border-indigo-500 sm:max-w-md"
             >
               {repositories.map((repo) => (
@@ -182,7 +258,8 @@ function PullRequests({ repositories }: Props) {
           </div>
 
           {error && (
-            <p className="rounded-lg border border-red-500/20 bg-red-500/10 p-3 text-sm text-red-300">
+            <p className="flex items-center gap-2 rounded-lg border border-red-500/20 bg-red-500/10 p-3 text-sm text-red-300">
+              <AlertCircle size={16} />
               {error}
             </p>
           )}
@@ -203,7 +280,9 @@ function PullRequests({ repositories }: Props) {
 
             {loading || syncing ? (
               <div className="p-12 text-center text-sm text-slate-400">
-                {syncing ? 'Syncing from GitHub...' : 'Loading pull requests...'}
+                {syncing
+                  ? 'Syncing from GitHub...'
+                  : 'Loading pull requests...'}
               </div>
             ) : pullRequests.length === 0 ? (
               <div className="p-12 text-center">
@@ -220,58 +299,154 @@ function PullRequests({ repositories }: Props) {
               </div>
             ) : (
               <div className="divide-y divide-white/[0.06]">
-                {pullRequests.map((pr) => (
-                  <div key={pr._id} className="p-5 transition hover:bg-white/[0.02]">
-                    <div className="flex flex-col justify-between gap-3 sm:flex-row">
-                      <div className="min-w-0">
-                        <a
-                          href={pr.htmlUrl}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="flex items-center gap-2 text-sm font-medium text-white hover:text-indigo-400"
-                        >
-                          <GitPullRequest
-                            size={17}
-                            className={pr.state === 'open' ? 'text-emerald-400' : 'text-purple-400'}
-                          />
-                          <span className="break-words">
-                            {pr.title}
+                {pullRequests.map((pr) => {
+                  const review = reviewResults[pr.number]
+
+                  return (
+                    <div key={pr._id} className="space-y-5 p-5">
+                      <div className="flex flex-col justify-between gap-3 sm:flex-row">
+                        <div className="min-w-0">
+                          <a
+                            href={pr.htmlUrl}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="flex items-center gap-2 text-sm font-medium text-white hover:text-indigo-400"
+                          >
+                            <GitPullRequest
+                              size={17}
+                              className={
+                                pr.state === 'open'
+                                  ? 'text-emerald-400'
+                                  : 'text-purple-400'
+                              }
+                            />
+                            <span className="break-words">{pr.title}</span>
+                            <ExternalLink
+                              size={13}
+                              className="shrink-0 text-slate-500"
+                            />
+                          </a>
+
+                          <p className="mt-2 text-xs text-slate-500">
+                            #{pr.number} opened by {pr.author?.login || 'Unknown'}
+                          </p>
+
+                          <div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-slate-500">
+                            <GitBranch size={13} />
+                            <span>{pr.headBranch}</span>
+                            <span>→</span>
+                            <span>{pr.baseBranch}</span>
+                          </div>
+                        </div>
+
+                        <div className="flex shrink-0 flex-col items-start gap-2 sm:items-end">
+                          <span
+                            className={`rounded-full border px-2.5 py-1 text-[11px] ${
+                              pr.merged
+                                ? 'border-purple-500/20 bg-purple-500/10 text-purple-300'
+                                : pr.state === 'open'
+                                  ? 'border-emerald-500/20 bg-emerald-500/10 text-emerald-300'
+                                  : 'border-slate-500/20 bg-slate-500/10 text-slate-400'
+                            }`}
+                          >
+                            {pr.merged
+                              ? 'Merged'
+                              : pr.state === 'open'
+                                ? 'Open'
+                                : 'Closed'}
                           </span>
-                          <ExternalLink size={13} className="shrink-0 text-slate-500" />
-                        </a>
 
-                        <p className="mt-2 text-xs text-slate-500">
-                          #{pr.number} opened by {pr.author?.login || 'Unknown'}
-                        </p>
-
-                        <div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-slate-500">
-                          <GitBranch size={13} />
-                          <span>{pr.headBranch}</span>
-                          <span>→</span>
-                          <span>{pr.baseBranch}</span>
+                          <span className="text-[11px] text-slate-500">
+                            Updated {new Date(pr.githubUpdatedAt).toLocaleDateString()}
+                          </span>
                         </div>
                       </div>
 
-                      <div className="flex shrink-0 flex-col items-start gap-2 sm:items-end">
-                        <span
-                          className={`rounded-full border px-2.5 py-1 text-[11px] ${
-                            pr.merged
-                              ? 'border-purple-500/20 bg-purple-500/10 text-purple-300'
-                              : pr.state === 'open'
-                                ? 'border-emerald-500/20 bg-emerald-500/10 text-emerald-300'
-                                : 'border-slate-500/20 bg-slate-500/10 text-slate-400'
-                          }`}
-                        >
-                          {pr.merged ? 'Merged' : pr.state === 'open' ? 'Open' : 'Closed'}
-                        </span>
+                      <button
+                        onClick={() => runAIReview(pr.number)}
+                        disabled={reviewingPR !== null}
+                        className="flex items-center gap-2 rounded-lg border border-indigo-500/30 bg-indigo-500/10 px-4 py-2 text-sm font-medium text-indigo-300 transition hover:bg-indigo-500/20 disabled:cursor-not-allowed disabled:opacity-50"
+                      >
+                        {reviewingPR === pr.number ? (
+                          <Loader2 size={15} className="animate-spin" />
+                        ) : (
+                          <Sparkles size={15} />
+                        )}
+                        {reviewingPR === pr.number
+                          ? 'Analyzing code...'
+                          : 'Run AI Review'}
+                      </button>
 
-                        <span className="text-[11px] text-slate-500">
-                          Updated {new Date(pr.githubUpdatedAt).toLocaleDateString()}
-                        </span>
-                      </div>
+                      {review && (
+                        <div className="space-y-4 rounded-lg border border-white/[0.08] bg-[#0c111c] p-4">
+                          <div className="flex items-center gap-2">
+                            <CheckCircle2
+                              size={18}
+                              className="text-emerald-400"
+                            />
+                            <h4 className="font-semibold text-white">
+                              AI Review Results
+                            </h4>
+                          </div>
+
+                          <div>
+                            <p className="mb-1 text-xs font-medium uppercase tracking-wide text-slate-500">
+                              Summary
+                            </p>
+                            <p className="text-sm leading-relaxed text-slate-300">
+                              {review.summary}
+                            </p>
+                          </div>
+
+                          <div>
+                            <p className="mb-3 text-xs font-medium uppercase tracking-wide text-slate-500">
+                              Findings ({review.findings.length})
+                            </p>
+
+                            {review.findings.length === 0 ? (
+                              <p className="text-sm text-emerald-300">
+                                No actionable issues identified in this review.
+                              </p>
+                            ) : (
+                              <div className="space-y-3">
+                                {review.findings.map((finding, index) => (
+                                  <div
+                                    key={`${finding.file}-${index}`}
+                                    className="rounded-lg border border-white/[0.07] p-3"
+                                  >
+                                    <div className="flex flex-wrap items-center gap-2">
+                                      <span
+                                        className={`rounded-full border px-2 py-1 text-[10px] uppercase ${severityStyles[finding.severity] || severityStyles.low}`}
+                                      >
+                                        {finding.severity}
+                                      </span>
+                                      <span className="text-xs text-slate-400">
+                                        {finding.category}
+                                      </span>
+                                    </div>
+
+                                    <h5 className="mt-2 text-sm font-medium text-white">
+                                      {finding.title}
+                                    </h5>
+                                    <p className="mt-1 text-sm text-slate-400">
+                                      {finding.description}
+                                    </p>
+                                    <p className="mt-2 break-all text-xs text-indigo-300">
+                                      File: {finding.file}
+                                    </p>
+                                    <p className="mt-2 text-sm text-slate-300">
+                                      Suggestion: {finding.suggestion}
+                                    </p>
+                                  </div>
+                                ))}
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                      )}
                     </div>
-                  </div>
-                ))}
+                  )
+                })}
               </div>
             )}
           </div>

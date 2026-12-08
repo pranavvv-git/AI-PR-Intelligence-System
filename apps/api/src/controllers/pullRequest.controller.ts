@@ -312,8 +312,12 @@ export const runPullRequestReview = async (
       pullNumber: parsedPullNumber,
       review,
     });
-  } catch (error) {
-    console.error('AI pull request review failed:', error);
+  } catch (error: any) {
+    console.error('AI pull request review failed:', {
+      message: error.message,
+      status: error.response?.status,
+      data: error.response?.data,
+    });
 
     res.status(500).json({
       success: false,

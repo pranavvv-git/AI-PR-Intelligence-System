@@ -1,3 +1,4 @@
+
 import { useEffect, useState } from 'react'
 import {
   GitPullRequest,
@@ -20,6 +21,7 @@ import {
   Globe,
 } from 'lucide-react'
 import PullRequests from './components/PullRequests'
+import Analytics from './components/Analytics'
 
 const API_URL = 'http://127.0.0.1:5000/api'
 
@@ -466,9 +468,12 @@ function App() {
             <PullRequests repositories={repositories} />
           )}
 
+          {activePage === 'Analytics' && <Analytics />}
+
           {activePage !== 'Overview' &&
             activePage !== 'Repositories' &&
-            activePage !== 'Pull Requests' && (
+            activePage !== 'Pull Requests' &&
+            activePage !== 'Analytics' && (
               <section className="rounded-xl border border-white/[0.07] bg-[#101725] p-8">
                 <p className="text-xs font-medium uppercase tracking-wider text-indigo-400">
                   Workspace
@@ -479,9 +484,7 @@ function App() {
                 <p className="mt-2 text-sm text-slate-400">
                   {activePage === 'Code Intelligence'
                     ? 'Explore code quality insights and intelligent analysis.'
-                    : activePage === 'Analytics'
-                      ? 'Track review activity, code quality and release risk trends.'
-                      : 'Manage your workspace preferences.'}
+                    : 'Manage your workspace preferences.'}
                 </p>
                 <div className="mt-8 rounded-lg border border-dashed border-white/10 p-8 text-center">
                   <p className="text-sm font-medium text-slate-300">

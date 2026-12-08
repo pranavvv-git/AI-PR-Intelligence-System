@@ -1,4 +1,3 @@
-
 import { useEffect, useState } from 'react'
 import {
   GitPullRequest,
@@ -9,6 +8,8 @@ import {
   AlertCircle,
   CheckCircle2,
   Loader2,
+  ShieldAlert,
+  Gauge,
 } from 'lucide-react'
 
 const API_URL = 'http://127.0.0.1:5000/api'
@@ -30,7 +31,10 @@ type Finding = {
 
 type AIReviewResult = {
   summary: string
+  qualityScore: number
+  riskLevel: 'low' | 'medium' | 'high' | 'critical'
   findings: Finding[]
+  reviewedAt?: string
 }
 
 type PullRequest = {
@@ -49,6 +53,7 @@ type PullRequest = {
   baseBranch: string
   githubCreatedAt: string
   githubUpdatedAt: string
+  aiReview?: AIReviewResult
 }
 
 type Props = {
@@ -75,6 +80,7 @@ function PullRequests({ repositories }: Props) {
   useEffect(() => {
     if (!selectedRepositoryId) {
       setPullRequests([])
+      setReviewResults({})
       return
     }
 
@@ -94,7 +100,19 @@ function PullRequests({ repositories }: Props) {
           throw new Error(data.message || 'Could not fetch pull requests')
         }
 
-        setPullRequests(data.pullRequests || [])
+        const fetchedPRs: PullRequest[] = data.pullRequests || []
+
+        setPullRequests(fetchedPRs)
+
+        const savedReviews: Record<number, AIReviewResult> = {}
+
+        fetchedPRs.forEach((pr) => {
+          if (pr.aiReview) {
+            savedReviews[pr.number] = pr.aiReview
+          }
+        })
+
+        setReviewResults(savedReviews)
       } catch (err) {
         setError(
           err instanceof Error ? err.message : 'Something went wrong'
@@ -128,7 +146,19 @@ function PullRequests({ repositories }: Props) {
         throw new Error(data.message || 'Pull request sync failed')
       }
 
-      setPullRequests(data.pullRequests || [])
+      const syncedPRs: PullRequest[] = data.pullRequests || []
+
+      setPullRequests(syncedPRs)
+
+      const savedReviews: Record<number, AIReviewResult> = {}
+
+      syncedPRs.forEach((pr) => {
+        if (pr.aiReview) {
+          savedReviews[pr.number] = pr.aiReview
+        }
+      })
+
+      setReviewResults(savedReviews)
     } catch (err) {
       setError(
         err instanceof Error ? err.message : 'Pull request sync failed'
@@ -143,12 +173,6 @@ function PullRequests({ repositories }: Props) {
 
     setReviewingPR(pullNumber)
     setError('')
-
-    setReviewResults((previous) => {
-      const updated = { ...previous }
-      delete updated[pullNumber]
-      return updated
-    })
 
     try {
       const response = await fetch(
@@ -165,14 +189,29 @@ function PullRequests({ repositories }: Props) {
         throw new Error(data.message || 'AI review failed')
       }
 
-      if (!data.review || !Array.isArray(data.review.findings)) {
+      if (
+        !data.review ||
+        !Array.isArray(data.review.findings) ||
+        typeof data.review.qualityScore !== 'number' ||
+        !data.review.riskLevel
+      ) {
         throw new Error('Invalid AI review response')
       }
 
+      const review: AIReviewResult = data.review
+
       setReviewResults((previous) => ({
         ...previous,
-        [pullNumber]: data.review,
+        [pullNumber]: review,
       }))
+
+      setPullRequests((previous) =>
+        previous.map((pr) =>
+          pr.number === pullNumber
+            ? { ...pr, aiReview: review }
+            : pr
+        )
+      )
     } catch (err) {
       setError(
         err instanceof Error ? err.message : 'Could not complete AI review'
@@ -193,6 +232,20 @@ function PullRequests({ repositories }: Props) {
     low: 'border-slate-500/20 bg-slate-500/10 text-slate-300',
   }
 
+  const riskStyles: Record<string, string> = {
+    critical: 'border-red-500/30 bg-red-500/10 text-red-300',
+    high: 'border-orange-500/30 bg-orange-500/10 text-orange-300',
+    medium: 'border-yellow-500/30 bg-yellow-500/10 text-yellow-300',
+    low: 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300',
+  }
+
+  const getScoreColor = (score: number) => {
+    if (score >= 75) return 'bg-emerald-400'
+    if (score >= 60) return 'bg-yellow-400'
+    if (score >= 40) return 'bg-orange-400'
+    return 'bg-red-400'
+  }
+
   return (
     <section className="space-y-6">
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
@@ -210,10 +263,7 @@ function PullRequests({ repositories }: Props) {
           disabled={!selectedRepositoryId || syncing || loading}
           className="flex items-center justify-center gap-2 rounded-lg bg-indigo-500 px-4 py-2.5 text-sm font-medium text-white transition hover:bg-indigo-400 disabled:cursor-not-allowed disabled:opacity-50"
         >
-          <RefreshCw
-            size={15}
-            className={syncing ? 'animate-spin' : ''}
-          />
+          <RefreshCw size={15} className={syncing ? 'animate-spin' : ''} />
           {syncing ? 'Syncing...' : 'Sync Pull Requests'}
         </button>
       </div>
@@ -300,7 +350,7 @@ function PullRequests({ repositories }: Props) {
             ) : (
               <div className="divide-y divide-white/[0.06]">
                 {pullRequests.map((pr) => {
-                  const review = reviewResults[pr.number]
+                  const review = reviewResults[pr.number] || pr.aiReview
 
                   return (
                     <div key={pr._id} className="space-y-5 p-5">
@@ -374,7 +424,9 @@ function PullRequests({ repositories }: Props) {
                         )}
                         {reviewingPR === pr.number
                           ? 'Analyzing code...'
-                          : 'Run AI Review'}
+                          : review
+                            ? 'Run AI Review Again'
+                            : 'Run AI Review'}
                       </button>
 
                       {review && (
@@ -387,6 +439,48 @@ function PullRequests({ repositories }: Props) {
                             <h4 className="font-semibold text-white">
                               AI Review Results
                             </h4>
+                          </div>
+
+                          <div className="grid gap-3 sm:grid-cols-2">
+                            <div className="rounded-lg border border-white/[0.07] bg-[#101725] p-4">
+                              <div className="flex items-center gap-2 text-xs text-slate-400">
+                                <Gauge size={15} />
+                                Code Quality Score
+                              </div>
+                              <div className="mt-3 flex items-end gap-1">
+                                <span className="text-3xl font-semibold text-white">
+                                  {review.qualityScore}
+                                </span>
+                                <span className="mb-1 text-sm text-slate-500">
+                                  /100
+                                </span>
+                              </div>
+                              <div className="mt-3 h-2 overflow-hidden rounded-full bg-white/10">
+                                <div
+                                  className={`h-full rounded-full transition-all ${getScoreColor(review.qualityScore)}`}
+                                  style={{
+                                    width: `${Math.max(0, Math.min(100, review.qualityScore))}%`,
+                                  }}
+                                />
+                              </div>
+                            </div>
+
+                            <div className="rounded-lg border border-white/[0.07] bg-[#101725] p-4">
+                              <div className="flex items-center gap-2 text-xs text-slate-400">
+                                <ShieldAlert size={15} />
+                                PR Risk Assessment
+                              </div>
+                              <div className="mt-4">
+                                <span
+                                  className={`inline-flex rounded-full border px-3 py-1.5 text-sm font-semibold uppercase ${riskStyles[review.riskLevel] || riskStyles.medium}`}
+                                >
+                                  {review.riskLevel}
+                                </span>
+                              </div>
+                              <p className="mt-3 text-xs text-slate-500">
+                                AI-estimated risk based on the analyzed diff.
+                              </p>
+                            </div>
                           </div>
 
                           <div>
@@ -442,6 +536,12 @@ function PullRequests({ repositories }: Props) {
                               </div>
                             )}
                           </div>
+
+                          {review.reviewedAt && (
+                            <p className="text-[11px] text-slate-500">
+                              Reviewed on {new Date(review.reviewedAt).toLocaleString()}
+                            </p>
+                          )}
                         </div>
                       )}
                     </div>

@@ -19,6 +19,20 @@ export interface IPullRequest extends Document {
   githubUpdatedAt: Date;
   githubClosedAt?: Date;
   githubMergedAt?: Date;
+  aiReview?: {
+    summary: string;
+    qualityScore: number;
+    riskLevel: 'low' | 'medium' | 'high' | 'critical';
+    findings: {
+      severity: 'critical' | 'high' | 'medium' | 'low';
+      category: 'bug' | 'security' | 'performance' | 'quality';
+      title: string;
+      description: string;
+      file: string;
+      suggestion: string;
+    }[];
+    reviewedAt: Date;
+  };
 }
 
 const pullRequestSchema = new Schema<IPullRequest>(
@@ -28,54 +42,52 @@ const pullRequestSchema = new Schema<IPullRequest>(
       ref: 'Repository',
       required: true,
     },
-    githubPrId: {
-      type: Number,
-      required: true,
-    },
-    number: {
-      type: Number,
-      required: true,
-    },
-    title: {
-      type: String,
-      required: true,
-    },
+    githubPrId: { type: Number, required: true },
+    number: { type: Number, required: true },
+    title: { type: String, required: true },
     body: String,
     state: {
       type: String,
       enum: ['open', 'closed'],
       required: true,
     },
-    merged: {
-      type: Boolean,
-      default: false,
-    },
+    merged: { type: Boolean, default: false },
     author: {
       login: { type: String, required: true },
       avatarUrl: String,
     },
-    htmlUrl: {
-      type: String,
-      required: true,
-    },
-    headBranch: {
-      type: String,
-      required: true,
-    },
-    baseBranch: {
-      type: String,
-      required: true,
-    },
-    githubCreatedAt: {
-      type: Date,
-      required: true,
-    },
-    githubUpdatedAt: {
-      type: Date,
-      required: true,
-    },
+    htmlUrl: { type: String, required: true },
+    headBranch: { type: String, required: true },
+    baseBranch: { type: String, required: true },
+    githubCreatedAt: { type: Date, required: true },
+    githubUpdatedAt: { type: Date, required: true },
     githubClosedAt: Date,
     githubMergedAt: Date,
+    aiReview: {
+      summary: String,
+      qualityScore: { type: Number, min: 0, max: 100 },
+      riskLevel: {
+        type: String,
+        enum: ['low', 'medium', 'high', 'critical'],
+      },
+      findings: [
+        {
+          severity: {
+            type: String,
+            enum: ['critical', 'high', 'medium', 'low'],
+          },
+          category: {
+            type: String,
+            enum: ['bug', 'security', 'performance', 'quality'],
+          },
+          title: String,
+          description: String,
+          file: String,
+          suggestion: String,
+        },
+      ],
+      reviewedAt: Date,
+    },
   },
   { timestamps: true }
 );

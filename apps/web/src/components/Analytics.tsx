@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+﻿import { useCallback, useEffect, useState } from 'react'
 import {
   RefreshCw,
   GitPullRequest,
@@ -98,7 +98,11 @@ function Analytics() {
   }, [])
 
   useEffect(() => {
-    loadAnalytics()
+    const timer = window.setTimeout(() => {
+      void loadAnalytics()
+    }, 0)
+
+    return () => window.clearTimeout(timer)
   }, [loadAnalytics])
 
   if (loading && !data) {
@@ -552,3 +556,4 @@ function Analytics() {
 }
 
 export default Analytics
+

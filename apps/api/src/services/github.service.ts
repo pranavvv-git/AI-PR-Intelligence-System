@@ -8,16 +8,23 @@ const githubApi = axios.create({
   },
 });
 
+const getAuthConfig = (accessToken: string) => ({
+  headers: {
+    Authorization: `Bearer ${accessToken}`,
+  },
+});
+
 export const getUserRepositories = async (accessToken: string) => {
-  const response = await githubApi.get('/user/repos', {
-    headers: {
-      Authorization: `Bearer ${accessToken}`,
-    },
-    params: {
-      sort: 'updated',
-      per_page: 100,
-    },
-  });
+  const response = await githubApi.get(
+    '/user/repos',
+    {
+      ...getAuthConfig(accessToken),
+      params: {
+        sort: 'updated',
+        per_page: 100,
+      },
+    }
+  );
 
   return response.data;
 };
@@ -30,9 +37,7 @@ export const getRepositoryPullRequests = async (
   const response = await githubApi.get(
     `/repos/${owner}/${repo}/pulls`,
     {
-      headers: {
-        Authorization: `Bearer ${accessToken}`,
-      },
+      ...getAuthConfig(accessToken),
       params: {
         state: 'all',
         per_page: 100,
@@ -57,6 +62,66 @@ export const getPullRequestDiff = async (
         Accept: 'application/vnd.github.diff',
       },
       responseType: 'text',
+    }
+  );
+
+  return response.data;
+};
+
+// Fetch files changed in a pull request.
+export const getPullRequestFiles = async (
+  owner: string,
+  repo: string,
+  pullNumber: number,
+  accessToken: string
+) => {
+  const response = await githubApi.get(
+    `/repos/${owner}/${repo}/pulls/${pullNumber}/files`,
+    {
+      ...getAuthConfig(accessToken),
+      params: {
+        per_page: 100,
+      },
+    }
+  );
+
+  return response.data;
+};
+
+// Fetch submitted reviews and their states.
+export const getPullRequestReviews = async (
+  owner: string,
+  repo: string,
+  pullNumber: number,
+  accessToken: string
+) => {
+  const response = await githubApi.get(
+    `/repos/${owner}/${repo}/pulls/${pullNumber}/reviews`,
+    {
+      ...getAuthConfig(accessToken),
+      params: {
+        per_page: 100,
+      },
+    }
+  );
+
+  return response.data;
+};
+
+// Fetch CI check runs for the latest PR head commit.
+export const getPullRequestChecks = async (
+  owner: string,
+  repo: string,
+  headSha: string,
+  accessToken: string
+) => {
+  const response = await githubApi.get(
+    `/repos/${owner}/${repo}/commits/${headSha}/check-runs`,
+    {
+      ...getAuthConfig(accessToken),
+      params: {
+        per_page: 100,
+      },
     }
   );
 
@@ -105,11 +170,10 @@ export const exchangeGitHubCode = async (
 };
 
 export const getGitHubUserProfile = async (accessToken: string) => {
-  const response = await githubApi.get('/user', {
-    headers: {
-      Authorization: `Bearer ${accessToken}`,
-    },
-  });
+  const response = await githubApi.get(
+    '/user',
+    getAuthConfig(accessToken)
+  );
 
   return response.data;
 };

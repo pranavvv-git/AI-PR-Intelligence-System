@@ -1,5 +1,16 @@
 import mongoose, { Schema, Document } from 'mongoose';
 
+type Severity = 'critical' | 'high' | 'medium' | 'low';
+
+interface ReviewFinding {
+  severity: Severity;
+  category: string;
+  title: string;
+  description: string;
+  file: string;
+  suggestion: string;
+}
+
 export interface IPullRequest extends Document {
   repositoryId: mongoose.Types.ObjectId;
   githubPrId: number;
@@ -20,45 +31,65 @@ export interface IPullRequest extends Document {
   githubClosedAt?: Date;
   githubMergedAt?: Date;
 
+  githubContext?: {
+    changedFiles: {
+      filename: string;
+      status: string;
+      additions: number;
+      deletions: number;
+      changes: number;
+    }[];
+    reviewStatus: {
+      totalCount: number;
+      approvedCount: number;
+      changesRequestedCount: number;
+      pendingCount: number;
+      commentCount: number;
+    };
+    checksStatus: {
+      totalCount: number;
+      passedCount: number;
+      failedCount: number;
+      pendingCount: number;
+      status: 'success' | 'failure' | 'pending' | 'unknown';
+    };
+    mergeability: {
+      state: 'mergeable' | 'conflicting' | 'unknown';
+      mergeStateStatus: string;
+    };
+    syncedAt: Date;
+  };
+
   aiReview?: {
     summary: string;
     qualityScore: number;
     riskLevel: 'low' | 'medium' | 'high' | 'critical';
-    findings: {
-      severity: 'critical' | 'high' | 'medium' | 'low';
-      category: 'bug' | 'security' | 'performance' | 'quality';
-      title: string;
-      description: string;
-      file: string;
-      suggestion: string;
-    }[];
+    findings: ReviewFinding[];
     reviewedAt: Date;
   };
 
   securityReview?: {
     summary: string;
     riskLevel: 'low' | 'medium' | 'high' | 'critical';
-    findings: {
-      severity: 'critical' | 'high' | 'medium' | 'low';
-      category:
-      | 'sensitive_data'
-      | 'configuration'
-      | 'injection'
-      | 'authentication'
-      | 'authorization'
-      | 'input_validation'
-      | 'cryptography'
-      | 'other';
-      title: string;
-      description: string;
-      file: string;
-      suggestion: string;
+    findings: (ReviewFinding & {
       confidence: number;
       source: 'ai' | 'rule-based';
-    }[];
+    })[];
     analyzedAt: Date;
   };
 }
+
+const findingSchema = {
+  severity: {
+    type: String,
+    enum: ['critical', 'high', 'medium', 'low'],
+  },
+  category: String,
+  title: String,
+  description: String,
+  file: String,
+  suggestion: String,
+};
 
 const pullRequestSchema = new Schema<IPullRequest>(
   {
@@ -89,6 +120,43 @@ const pullRequestSchema = new Schema<IPullRequest>(
     githubClosedAt: Date,
     githubMergedAt: Date,
 
+    githubContext: {
+      changedFiles: [
+        {
+          filename: String,
+          status: String,
+          additions: Number,
+          deletions: Number,
+          changes: Number,
+        },
+      ],
+      reviewStatus: {
+        totalCount: Number,
+        approvedCount: Number,
+        changesRequestedCount: Number,
+        pendingCount: Number,
+        commentCount: Number,
+      },
+      checksStatus: {
+        totalCount: Number,
+        passedCount: Number,
+        failedCount: Number,
+        pendingCount: Number,
+        status: {
+          type: String,
+          enum: ['success', 'failure', 'pending', 'unknown'],
+        },
+      },
+      mergeability: {
+        state: {
+          type: String,
+          enum: ['mergeable', 'conflicting', 'unknown'],
+        },
+        mergeStateStatus: String,
+      },
+      syncedAt: Date,
+    },
+
     aiReview: {
       summary: String,
       qualityScore: { type: Number, min: 0, max: 100 },
@@ -96,22 +164,7 @@ const pullRequestSchema = new Schema<IPullRequest>(
         type: String,
         enum: ['low', 'medium', 'high', 'critical'],
       },
-      findings: [
-        {
-          severity: {
-            type: String,
-            enum: ['critical', 'high', 'medium', 'low'],
-          },
-          category: {
-            type: String,
-            enum: ['bug', 'security', 'performance', 'quality'],
-          },
-          title: String,
-          description: String,
-          file: String,
-          suggestion: String,
-        },
-      ],
+      findings: [findingSchema],
       reviewedAt: Date,
     },
 
@@ -123,27 +176,7 @@ const pullRequestSchema = new Schema<IPullRequest>(
       },
       findings: [
         {
-          severity: {
-            type: String,
-            enum: ['critical', 'high', 'medium', 'low'],
-          },
-          category: {
-            type: String,
-            enum: [
-              'sensitive_data',
-              'configuration',
-              'injection',
-              'authentication',
-              'authorization',
-              'input_validation',
-              'cryptography',
-              'other',
-            ],
-          },
-          title: String,
-          description: String,
-          file: String,
-          suggestion: String,
+          ...findingSchema,
           confidence: {
             type: Number,
             min: 0,

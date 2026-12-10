@@ -7,11 +7,15 @@ import ReviewHistory from '../models/ReviewHistory.js';
 import {
   getRepositoryPullRequests,
   getPullRequestDiff,
+  getPullRequestFiles,
+  getPullRequestReviews,
+  getPullRequestChecks,
 } from '../services/github.service.js';
 
 import { decryptToken } from '../services/tokenEncryption.service.js';
 import { reviewPullRequestDiff } from '../services/aiReview.service.js';
 import { runSecurityAnalysis } from '../services/securityEngine.service.js';
+import { calculatePRRisk } from '../services/prRisk.service.js';
 
 export const syncPullRequests = async (
   req: Request,
@@ -64,37 +68,204 @@ export const syncPullRequests = async (
       accessToken
     );
 
-    if (githubPullRequests.length > 0) {
-      await PullRequest.bulkWrite(
-        githubPullRequests.map((pr: any) => ({
-          updateOne: {
-            filter: {
-              repositoryId: repository._id,
-              githubPrId: pr.id,
+    for (const pr of githubPullRequests) {
+      const update: Record<string, any> = {
+        number: pr.number,
+        title: pr.title,
+        body: pr.body ?? undefined,
+        state: pr.state,
+        merged: Boolean(pr.merged_at),
+        author: {
+          login: pr.user?.login ?? 'unknown',
+          avatarUrl: pr.user?.avatar_url ?? '',
+        },
+        htmlUrl: pr.html_url,
+        headBranch: pr.head.ref,
+        baseBranch: pr.base.ref,
+        githubCreatedAt: pr.created_at,
+        githubUpdatedAt: pr.updated_at,
+        githubClosedAt: pr.closed_at,
+        githubMergedAt: pr.merged_at,
+      };
+
+      let contextAvailable = false;
+
+      if (pr.head?.sha) {
+        const [filesResult, reviewsResult, checksResult] =
+          await Promise.allSettled([
+            getPullRequestFiles(owner, repo, pr.number, accessToken),
+            getPullRequestReviews(owner, repo, pr.number, accessToken),
+            getPullRequestChecks(owner, repo, pr.head.sha, accessToken),
+          ]);
+
+        if (
+          filesResult.status === 'fulfilled' &&
+          reviewsResult.status === 'fulfilled' &&
+          checksResult.status === 'fulfilled'
+        ) {
+          const files = filesResult.value;
+          const reviews = reviewsResult.value;
+          const checks = checksResult.value;
+
+          // Keep the latest submitted review from each reviewer.
+          const latestReviews = new Map<string, any>();
+
+          for (const review of reviews) {
+            const login = review.user?.login;
+
+            if (!login || review.state === 'DISMISSED') {
+              continue;
+            }
+
+            const previous = latestReviews.get(login);
+
+            const currentTime = new Date(
+              review.submitted_at ?? 0
+            ).getTime();
+
+            const previousTime = previous
+              ? new Date(previous.submitted_at ?? 0).getTime()
+              : -1;
+
+            if (!previous || currentTime >= previousTime) {
+              latestReviews.set(login, review);
+            }
+          }
+
+          const reviewStates = Array.from(latestReviews.values());
+
+          const approvedCount = reviewStates.filter(
+            (review) => review.state === 'APPROVED'
+          ).length;
+
+          const changesRequestedCount = reviewStates.filter(
+            (review) => review.state === 'CHANGES_REQUESTED'
+          ).length;
+
+          const pendingReviewCount = reviewStates.filter(
+            (review) => review.state === 'PENDING'
+          ).length;
+
+          const commentCount = reviewStates.filter(
+            (review) => review.state === 'COMMENTED'
+          ).length;
+
+          const checkRuns = checks.check_runs ?? [];
+
+          const failedConclusions = [
+            'failure',
+            'timed_out',
+            'cancelled',
+            'action_required',
+            'stale',
+            'startup_failure',
+          ];
+
+          const failedCount = checkRuns.filter(
+            (check: any) =>
+              failedConclusions.includes(check.conclusion)
+          ).length;
+
+          const pendingChecks = checkRuns.filter(
+            (check: any) => check.status !== 'completed'
+          ).length;
+
+          const passedCount = checkRuns.filter(
+            (check: any) =>
+              check.status === 'completed' &&
+              ['success', 'neutral', 'skipped'].includes(
+                check.conclusion
+              )
+          ).length;
+
+          const knownChecks = passedCount + failedCount;
+
+          let checksStatus:
+            | 'success'
+            | 'failure'
+            | 'pending'
+            | 'unknown' = 'unknown';
+
+          if (failedCount > 0) {
+            checksStatus = 'failure';
+          } else if (pendingChecks > 0) {
+            checksStatus = 'pending';
+          } else if (
+            checkRuns.length > 0 &&
+            knownChecks === checkRuns.length &&
+            passedCount === checkRuns.length
+          ) {
+            checksStatus = 'success';
+          }
+
+          let mergeability:
+            | 'mergeable'
+            | 'conflicting'
+            | 'unknown' = 'unknown';
+
+          if (
+            pr.mergeable_state === 'dirty' ||
+            pr.mergeable === false
+          ) {
+            mergeability = 'conflicting';
+          } else if (pr.mergeable === true) {
+            mergeability = 'mergeable';
+          }
+
+          update.githubContext = {
+            changedFiles: files.map((file: any) => ({
+              filename: file.filename,
+              status: file.status,
+              additions: file.additions,
+              deletions: file.deletions,
+              changes: file.changes,
+            })),
+            reviewStatus: {
+              totalCount: reviewStates.length,
+              approvedCount,
+              changesRequestedCount,
+              pendingCount: pendingReviewCount,
+              commentCount,
             },
-            update: {
-              $set: {
-                number: pr.number,
-                title: pr.title,
-                body: pr.body ?? undefined,
-                state: pr.state,
-                merged: Boolean(pr.merged_at),
-                author: {
-                  login: pr.user?.login ?? 'unknown',
-                  avatarUrl: pr.user?.avatar_url ?? '',
-                },
-                htmlUrl: pr.html_url,
-                headBranch: pr.head.ref,
-                baseBranch: pr.base.ref,
-                githubCreatedAt: pr.created_at,
-                githubUpdatedAt: pr.updated_at,
-                githubClosedAt: pr.closed_at,
-                githubMergedAt: pr.merged_at,
-              },
+            checksStatus: {
+              totalCount: checkRuns.length,
+              passedCount,
+              failedCount,
+              pendingCount: pendingChecks,
+              status: checksStatus,
             },
-            upsert: true,
-          },
-        }))
+            mergeability: {
+              state: mergeability,
+              mergeStateStatus: pr.mergeable_state ?? 'unknown',
+            },
+            syncedAt: new Date(),
+          };
+
+          contextAvailable = true;
+        } else {
+          console.warn(
+            `GitHub context could not be fully fetched for PR #${pr.number}`
+          );
+        }
+      }
+
+      const updateOperation: Record<string, any> = {
+        $set: update,
+      };
+
+      if (!contextAvailable) {
+        updateOperation.$unset = {
+          githubContext: 1,
+        };
+      }
+
+      await PullRequest.updateOne(
+        {
+          repositoryId: repository._id,
+          githubPrId: pr.id,
+        },
+        updateOperation,
+        { upsert: true }
       );
     }
 
@@ -495,6 +666,7 @@ export const getPullRequestReviewHistory = async (
       });
       return;
     }
+
     const history = await ReviewHistory.find({
       pullRequestId: pullRequest._id,
     }).sort({ reviewedAt: -1 });
@@ -511,6 +683,93 @@ export const getPullRequestReviewHistory = async (
     res.status(500).json({
       success: false,
       message: 'Could not fetch review history',
+    });
+  }
+};
+
+export const getPullRequestRisk = async (
+  req: Request,
+  res: Response
+): Promise<void> => {
+  try {
+    const { repositoryId, pullNumber } = req.params;
+    const parsedPullNumber = Number(pullNumber);
+
+    if (!Number.isInteger(parsedPullNumber) || parsedPullNumber <= 0) {
+      res.status(400).json({
+        success: false,
+        message: 'Invalid pull request number',
+      });
+      return;
+    }
+
+    const repository = await Repository.findOne({
+      _id: repositoryId,
+      userId: req.session.userId,
+    });
+
+    if (!repository) {
+      res.status(404).json({
+        success: false,
+        message: 'Repository not found',
+      });
+      return;
+    }
+
+    const pullRequest = await PullRequest.findOne({
+      repositoryId: repository._id,
+      number: parsedPullNumber,
+    });
+
+    if (!pullRequest) {
+      res.status(404).json({
+        success: false,
+        message: 'Pull request not found',
+      });
+      return;
+    }
+
+    const risk = calculatePRRisk({
+      aiReview: pullRequest.aiReview
+        ? {
+            riskLevel: pullRequest.aiReview.riskLevel,
+            qualityScore: pullRequest.aiReview.qualityScore,
+            findings: pullRequest.aiReview.findings.map((finding) => ({
+              severity: finding.severity,
+              title: finding.title,
+              category: finding.category,
+              file: finding.file ?? 'Unknown file',
+              description: finding.description,
+            })),
+          }
+        : undefined,
+
+      securityReview: pullRequest.securityReview
+        ? {
+            riskLevel: pullRequest.securityReview.riskLevel,
+            findings: pullRequest.securityReview.findings.map((finding) => ({
+              severity: finding.severity,
+              title: finding.title,
+              category: finding.category,
+              file: finding.file ?? 'Unknown file',
+              description: finding.description,
+              confidence: finding.confidence,
+            })),
+          }
+        : undefined,
+    });
+
+    res.status(200).json({
+      success: true,
+      pullNumber: parsedPullNumber,
+      risk,
+    });
+  } catch (error) {
+    console.error('PR risk calculation failed:', error);
+
+    res.status(500).json({
+      success: false,
+      message: 'Could not calculate pull request risk',
     });
   }
 };

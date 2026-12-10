@@ -1,5 +1,4 @@
-
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import {
   History,
   RefreshCw,
@@ -51,30 +50,29 @@ interface ReviewHistoryProps {
 function getRiskColor(riskLevel: string) {
   switch (riskLevel) {
     case 'critical':
-      return 'text-red-400 bg-red-500/10 border-red-500/20'
+      return 'border-white/30 bg-white/10 text-white'
     case 'high':
-      return 'text-orange-400 bg-orange-500/10 border-orange-500/20'
+      return 'border-white/20 bg-white/[0.07] text-white'
     case 'medium':
-      return 'text-yellow-400 bg-yellow-500/10 border-yellow-500/20'
+      return 'border-white/15 bg-white/[0.04] text-neutral-300'
     case 'low':
-      return 'text-green-400 bg-green-500/10 border-green-500/20'
+      return 'border-white/10 bg-white/[0.03] text-neutral-400'
     default:
-      return 'text-gray-400 bg-gray-500/10 border-gray-500/20'
+      return 'border-white/10 bg-white/[0.03] text-neutral-400'
   }
 }
 
 function getSeverityColor(severity: string) {
   switch (severity) {
     case 'critical':
-      return 'text-red-400'
     case 'high':
-      return 'text-orange-400'
+      return 'text-white'
     case 'medium':
-      return 'text-yellow-400'
+      return 'text-neutral-300'
     case 'low':
-      return 'text-green-400'
+      return 'text-neutral-500'
     default:
-      return 'text-gray-400'
+      return 'text-neutral-400'
   }
 }
 
@@ -98,7 +96,7 @@ export default function ReviewHistory({
   const [error, setError] = useState('')
   const [expandedId, setExpandedId] = useState<string | null>(null)
 
-  const fetchHistory = async (isRefresh = false) => {
+  const fetchHistory = useCallback(async (isRefresh = false) => {
     if (!repositoryId || !pullNumber) {
       setHistory([])
       setLoading(false)
@@ -146,13 +144,15 @@ export default function ReviewHistory({
       setLoading(false)
       setRefreshing(false)
     }
-  }
+  }, [repositoryId, pullNumber])
 
   useEffect(() => {
-    void fetchHistory()
-    // Fetch again when the selected repository or PR changes.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [repositoryId, pullNumber])
+    const timer = window.setTimeout(() => {
+      void fetchHistory()
+    }, 0)
+
+    return () => window.clearTimeout(timer)
+  }, [fetchHistory])
 
   const aiReviews = history.filter(
     (item) => item.reviewType === 'ai',
@@ -169,58 +169,67 @@ export default function ReviewHistory({
 
   if (loading) {
     return (
-      <div className="mt-6 rounded-xl border border-white/10 bg-white/[0.02] p-6">
-        <div className="flex items-center gap-3 text-gray-400">
-          <RefreshCw size={18} className="animate-spin" />
-          <span>Loading review history...</span>
+      <div className="mt-6 rounded-2xl border border-white/[0.08] bg-[#0d0d0d] p-6">
+        <div className="flex items-center gap-3 text-sm text-neutral-400">
+          <RefreshCw size={17} className="animate-spin" />
+          Loading review history...
         </div>
       </div>
     )
   }
 
   return (
-    <section className="mt-6 rounded-xl border border-white/10 bg-white/[0.02] p-5">
-      <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <div className="flex items-center gap-2">
-            <History size={19} className="text-blue-400" />
-            <h3 className="text-lg font-semibold text-white">
+    <section className="mt-6 space-y-5 rounded-2xl border border-white/[0.08] bg-[#0d0d0d] p-5 sm:p-6">
+      {/* Header */}
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div className="flex items-center gap-3">
+          <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-white/10 bg-white/[0.04]">
+            <History size={19} className="text-white" />
+          </div>
+
+          <div>
+            <h3 className="text-base font-semibold tracking-tight text-white">
               Review Timeline
             </h3>
+
+            <p className="mt-1 text-xs text-neutral-500">
+              Review history and comparison for PR #{pullNumber}
+            </p>
           </div>
-          <p className="mt-1 text-sm text-gray-400">
-            Review history and comparison for PR #{pullNumber}
-          </p>
         </div>
 
         <button
           type="button"
           onClick={() => void fetchHistory(true)}
           disabled={refreshing}
-          className="flex items-center gap-2 rounded-lg border border-white/10 px-3 py-2 text-sm text-gray-300 transition hover:bg-white/5 disabled:cursor-not-allowed disabled:opacity-50"
+          className="flex items-center gap-2 rounded-xl border border-white/10 bg-white/[0.03] px-3.5 py-2 text-xs font-medium text-neutral-300 transition hover:border-white/20 hover:bg-white/[0.07] disabled:cursor-not-allowed disabled:opacity-50"
         >
           <RefreshCw
-            size={15}
+            size={14}
             className={refreshing ? 'animate-spin' : ''}
           />
           Refresh
         </button>
       </div>
 
+      {/* Error */}
       {error && (
-        <div className="mb-4 flex items-start gap-2 rounded-lg border border-red-500/20 bg-red-500/10 p-3 text-sm text-red-300">
-          <AlertCircle size={17} className="mt-0.5 shrink-0" />
+        <div className="flex items-start gap-3 rounded-xl border border-white/15 bg-white/[0.04] p-4 text-sm text-neutral-300">
+          <AlertCircle size={17} className="mt-0.5 shrink-0 text-white" />
           <span>{error}</span>
         </div>
       )}
 
+      {/* Empty State */}
       {!error && history.length === 0 && (
-        <div className="rounded-lg border border-dashed border-white/10 p-8 text-center">
-          <History size={30} className="mx-auto mb-3 text-gray-500" />
-          <p className="font-medium text-gray-300">
+        <div className="rounded-xl border border-dashed border-white/10 bg-white/[0.02] p-8 text-center">
+          <History size={30} className="mx-auto mb-3 text-neutral-500" />
+
+          <p className="font-medium text-neutral-200">
             No review history yet
           </p>
-          <p className="mt-1 text-sm text-gray-500">
+
+          <p className="mt-2 text-sm text-neutral-500">
             Run an AI or security review to see its history here.
           </p>
         </div>
@@ -228,77 +237,78 @@ export default function ReviewHistory({
 
       {history.length > 0 && (
         <>
+          {/* AI Review Comparison */}
           {previousAIReview &&
             latestAIReview &&
             scoreDifference !== null && (
-              <div className="mb-5 rounded-lg border border-blue-500/20 bg-blue-500/5 p-4">
-                <div className="mb-3 flex items-center gap-2">
-                  <GitCompareArrows
-                    size={18}
-                    className="text-blue-400"
-                  />
-                  <h4 className="font-semibold text-white">
-                    AI Review Comparison
-                  </h4>
+              <div className="rounded-xl border border-white/[0.08] bg-[#111111] p-5">
+                <div className="mb-5 flex items-center gap-3">
+                  <div className="flex h-9 w-9 items-center justify-center rounded-lg border border-white/10 bg-white/[0.04]">
+                    <GitCompareArrows
+                      size={17}
+                      className="text-neutral-200"
+                    />
+                  </div>
+
+                  <div>
+                    <h4 className="text-sm font-semibold text-white">
+                      AI Review Comparison
+                    </h4>
+
+                    <p className="mt-1 text-xs text-neutral-500">
+                      Latest review vs previous review
+                    </p>
+                  </div>
                 </div>
 
                 <div className="grid grid-cols-2 gap-4">
-                  <div>
-                    <p className="text-xs text-gray-500">
+                  <div className="rounded-lg border border-white/[0.07] bg-black/30 p-4">
+                    <p className="text-xs text-neutral-500">
                       Previous score
                     </p>
-                    <p className="mt-1 text-2xl font-bold text-gray-300">
+
+                    <p className="mt-2 text-2xl font-semibold text-neutral-400">
                       {previousAIReview.qualityScore}/100
                     </p>
                   </div>
 
-                  <div>
-                    <p className="text-xs text-gray-500">
+                  <div className="rounded-lg border border-white/[0.07] bg-white/[0.04] p-4">
+                    <p className="text-xs text-neutral-500">
                       Latest score
                     </p>
-                    <p className="mt-1 text-2xl font-bold text-white">
+
+                    <p className="mt-2 text-2xl font-semibold text-white">
                       {latestAIReview.qualityScore}/100
                     </p>
                   </div>
                 </div>
 
-                <p
-                  className={`mt-3 text-sm font-medium ${
-                    scoreDifference > 0
-                      ? 'text-green-400'
+                <div className="mt-4 border-t border-white/[0.07] pt-4">
+                  <p className="text-sm font-medium text-neutral-300">
+                    {scoreDifference > 0
+                      ? `Score improved by ${scoreDifference} points`
                       : scoreDifference < 0
-                        ? 'text-red-400'
-                        : 'text-gray-400'
-                  }`}
-                >
-                  {scoreDifference > 0
-                    ? `Score improved by ${scoreDifference} points`
-                    : scoreDifference < 0
-                      ? `Score decreased by ${Math.abs(scoreDifference)} points`
-                      : 'No change in quality score'}
-                </p>
+                        ? `Score decreased by ${Math.abs(scoreDifference)} points`
+                        : 'No change in quality score'}
+                  </p>
+                </div>
               </div>
             )}
 
-          <div className="relative space-y-4">
+          {/* Timeline */}
+          <div className="relative space-y-3">
             {history.map((item) => {
               const isExpanded = expandedId === item._id
               const isAI = item.reviewType === 'ai'
 
               return (
-                <div
+                <article
                   key={item._id}
-                  className="relative rounded-lg border border-white/10 bg-[#111827]/70 p-4"
+                  className="rounded-xl border border-white/[0.08] bg-[#111111] p-4 sm:p-5 transition hover:border-white/15"
                 >
-                  <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div className="flex flex-wrap items-start justify-between gap-4">
                     <div className="flex items-start gap-3">
-                      <div
-                        className={`rounded-lg p-2 ${
-                          isAI
-                            ? 'bg-purple-500/10 text-purple-400'
-                            : 'bg-blue-500/10 text-blue-400'
-                        }`}
-                      >
+                      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-white/10 bg-white/[0.04] text-neutral-200">
                         {isAI ? (
                           <Sparkles size={18} />
                         ) : (
@@ -307,14 +317,16 @@ export default function ReviewHistory({
                       </div>
 
                       <div>
-                        <h4 className="font-semibold text-white">
+                        <h4 className="text-sm font-semibold text-white">
                           {isAI ? 'AI Code Review' : 'Security Analysis'}
                         </h4>
 
-                        <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-gray-500">
+                        <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-neutral-500">
                           <Clock size={12} />
                           <span>{formatDate(item.reviewedAt)}</span>
-                          <span>•</span>
+
+                          <span className="text-neutral-700">•</span>
+
                           <span>
                             {item.findings?.length || 0} findings
                           </span>
@@ -323,7 +335,7 @@ export default function ReviewHistory({
                     </div>
 
                     <span
-                      className={`rounded-full border px-3 py-1 text-xs font-medium capitalize ${getRiskColor(
+                      className={`rounded-full border px-3 py-1 text-[10px] font-semibold uppercase tracking-wider ${getRiskColor(
                         item.riskLevel,
                       )}`}
                     >
@@ -331,24 +343,24 @@ export default function ReviewHistory({
                     </span>
                   </div>
 
-                  <p className="mt-4 text-sm leading-6 text-gray-300">
+                  <p className="mt-4 text-sm leading-7 text-neutral-400">
                     {item.summary}
                   </p>
 
-                  <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
-                    <div className="flex flex-wrap items-center gap-3">
+                  <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-white/[0.07] pt-4">
+                    <div className="flex flex-wrap items-center gap-4">
                       {item.qualityScore !== undefined && (
-                        <span className="text-sm text-gray-400">
+                        <span className="text-xs text-neutral-500">
                           Quality:{' '}
-                          <strong className="text-white">
+                          <strong className="font-semibold text-neutral-200">
                             {item.qualityScore}/100
                           </strong>
                         </span>
                       )}
 
-                      <span className="text-sm text-gray-400">
+                      <span className="text-xs text-neutral-500">
                         Findings:{' '}
-                        <strong className="text-white">
+                        <strong className="font-semibold text-neutral-200">
                           {item.findings?.length || 0}
                         </strong>
                       </span>
@@ -359,20 +371,22 @@ export default function ReviewHistory({
                       onClick={() =>
                         setExpandedId(isExpanded ? null : item._id)
                       }
-                      className="flex items-center gap-1 text-sm text-blue-400 transition hover:text-blue-300"
+                      className="flex items-center gap-1.5 text-xs font-medium text-neutral-300 transition hover:text-white"
                     >
                       {isExpanded ? 'Show less' : 'View details'}
+
                       {isExpanded ? (
-                        <ChevronUp size={16} />
+                        <ChevronUp size={15} />
                       ) : (
-                        <ChevronDown size={16} />
+                        <ChevronDown size={15} />
                       )}
                     </button>
                   </div>
 
+                  {/* Expanded Findings */}
                   {isExpanded && (
-                    <div className="mt-4 border-t border-white/10 pt-4">
-                      <h5 className="mb-3 text-sm font-semibold text-white">
+                    <div className="mt-5 border-t border-white/[0.08] pt-5">
+                      <h5 className="mb-4 text-xs font-semibold uppercase tracking-wider text-neutral-400">
                         Review Findings
                       </h5>
 
@@ -381,45 +395,45 @@ export default function ReviewHistory({
                           {item.findings.map((finding, index) => (
                             <div
                               key={`${item._id}-${index}`}
-                              className="rounded-lg border border-white/10 bg-black/20 p-3"
+                              className="rounded-xl border border-white/[0.07] bg-black/30 p-4"
                             >
                               <div className="flex flex-wrap items-center gap-2">
                                 <span
-                                  className={`text-xs font-semibold uppercase ${getSeverityColor(
+                                  className={`text-[10px] font-semibold uppercase tracking-wider ${getSeverityColor(
                                     finding.severity,
                                   )}`}
                                 >
                                   {finding.severity}
                                 </span>
 
-                                <span className="text-xs text-gray-500">
+                                <span className="text-xs text-neutral-500">
                                   {finding.category}
                                 </span>
 
                                 {finding.source && (
-                                  <span className="rounded bg-white/5 px-2 py-0.5 text-xs text-gray-400">
+                                  <span className="rounded-full border border-white/10 bg-white/[0.04] px-2 py-0.5 text-[10px] text-neutral-400">
                                     {finding.source}
                                   </span>
                                 )}
                               </div>
 
-                              <p className="mt-2 text-sm font-medium text-white">
+                              <p className="mt-3 text-sm font-semibold text-white">
                                 {finding.title}
                               </p>
 
-                              <p className="mt-1 text-sm leading-5 text-gray-400">
+                              <p className="mt-2 text-sm leading-6 text-neutral-400">
                                 {finding.description}
                               </p>
 
                               {finding.file && (
-                                <p className="mt-2 break-all text-xs text-blue-300">
+                                <p className="mt-3 break-all text-xs text-neutral-500">
                                   File: {finding.file}
                                 </p>
                               )}
 
                               {finding.suggestion && (
-                                <p className="mt-2 text-sm text-gray-300">
-                                  <span className="font-medium text-gray-200">
+                                <p className="mt-3 text-sm leading-6 text-neutral-300">
+                                  <span className="font-medium text-neutral-200">
                                     Suggestion:{' '}
                                   </span>
                                   {finding.suggestion}
@@ -427,7 +441,7 @@ export default function ReviewHistory({
                               )}
 
                               {finding.confidence !== undefined && (
-                                <p className="mt-2 text-xs text-gray-500">
+                                <p className="mt-3 border-t border-white/[0.06] pt-3 text-xs text-neutral-500">
                                   Confidence: {finding.confidence}%
                                 </p>
                               )}
@@ -435,13 +449,13 @@ export default function ReviewHistory({
                           ))}
                         </div>
                       ) : (
-                        <p className="text-sm text-gray-500">
+                        <p className="text-sm text-neutral-500">
                           No findings in this review.
                         </p>
                       )}
                     </div>
                   )}
-                </div>
+                </article>
               )
             })}
           </div>

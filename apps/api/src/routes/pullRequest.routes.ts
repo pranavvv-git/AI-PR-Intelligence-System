@@ -1,3 +1,4 @@
+
 import { Router } from 'express';
 
 import {
@@ -7,6 +8,7 @@ import {
   runPullRequestReview,
   runPullRequestSecurityAnalysis,
   getPullRequestReviewHistory,
+  getPullRequestRisk,
 } from '../controllers/pullRequest.controller.js';
 
 import { requireAuth } from '../middleware/auth.middleware.js';
@@ -37,6 +39,12 @@ router.get(
   '/:repositoryId/:pullNumber/history',
   requireAuth,
   getPullRequestReviewHistory
+);
+
+router.get(
+  '/:repositoryId/:pullNumber/risk',
+  requireAuth,
+  getPullRequestRisk
 );
 
 router.get('/:repositoryId', requireAuth, getPullRequests);

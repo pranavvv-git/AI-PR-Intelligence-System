@@ -1,4 +1,5 @@
-﻿import { describe, it } from 'node:test';
+﻿
+import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 
 import { calculateMergeReadiness } from './mergeReadiness.service.js';
@@ -134,12 +135,19 @@ describe('calculateMergeReadiness', () => {
     assert.equal(result.status, 'needs_attention');
   });
 
-  it('does not mark an already merged PR as mergeable', () => {
+  it('returns already_merged for an already merged PR', () => {
     const result = calculateMergeReadiness({
       ...validInput,
       merged: true,
     });
-    assert.equal(result.status, 'ready');
+
+    assert.equal(result.status, 'already_merged');
     assert.equal(result.canMergeBasedOnAvailableEvidence, false);
+    assert.equal(
+      result.warnings.includes(
+        'This pull request has already been merged.'
+      ),
+      true
+    );
   });
 });

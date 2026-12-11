@@ -72,6 +72,29 @@ type PRRisk = {
   reasons: string[]
 }
 
+type ReadinessCheck = {
+  id: string
+  label: string
+  status: 'passed' | 'failed' | 'pending' | 'unknown'
+  detail: string
+}
+
+type MergeReadiness = {
+  status:
+    | 'ready'
+    | 'needs_attention'
+    | 'blocked'
+    | 'insufficient_data'
+    | 'already_merged'
+  canMergeBasedOnAvailableEvidence: boolean
+  confidence: 'high' | 'medium' | 'low'
+  checks: ReadinessCheck[]
+  blockers: string[]
+  warnings: string[]
+  missingEvidence: string[]
+  evaluatedAt: string
+}
+
 type PullRequest = {
   _id: string
   number: number
@@ -114,9 +137,14 @@ function PullRequests({ repositories }: Props) {
 
   const [riskResults, setRiskResults] = useState<Record<number, PRRisk>>({})
   const [riskLoading, setRiskLoading] = useState<Record<number, boolean>>({})
+  const [readinessResults, setReadinessResults] = useState<
+    Record<number, MergeReadiness>
+  >({})
+  const [readinessLoading, setReadinessLoading] = useState<
+    Record<number, boolean>
+  >({})
   const [error, setError] = useState('')
 
-  // Track the currently selected repository and invalidate stale requests.
   const activeRepositoryIdRef = useRef(selectedRepositoryId)
 
   const riskRequestSequenceRef = useRef(0)
@@ -127,8 +155,7 @@ function PullRequests({ repositories }: Props) {
 
   const syncRequestSequenceRef = useRef(0)
   const activeSyncRequestRef = useRef(0)
-
-  const refreshPRRisk = useCallback(
+    const refreshPRRisk = useCallback(
     async (repositoryId: string, pullNumber: number) => {
       if (
         !repositoryId ||
@@ -192,6 +219,58 @@ function PullRequests({ repositories }: Props) {
     []
   )
 
+  const refreshMergeReadiness = useCallback(
+    async (repositoryId: string, pullNumber: number) => {
+      if (
+        !repositoryId ||
+        activeRepositoryIdRef.current !== repositoryId
+      ) {
+        return
+      }
+
+      setReadinessLoading((previous) => ({
+        ...previous,
+        [pullNumber]: true,
+      }))
+
+      try {
+        const response = await fetch(
+          `${API_URL}/pull-requests/${repositoryId}/${pullNumber}/readiness`,
+          { credentials: 'include' }
+        )
+
+        const data = await response.json()
+
+        if (!response.ok) {
+          throw new Error(data.message || 'Could not fetch merge readiness')
+        }
+
+        if (!data.readiness || !Array.isArray(data.readiness.checks)) {
+          throw new Error('Invalid merge readiness response')
+        }
+
+        if (activeRepositoryIdRef.current !== repositoryId) return
+
+        setReadinessResults((previous) => ({
+          ...previous,
+          [pullNumber]: data.readiness,
+        }))
+      } catch (err) {
+        if (activeRepositoryIdRef.current === repositoryId) {
+          console.error('Merge readiness fetch failed:', err)
+        }
+      } finally {
+        if (activeRepositoryIdRef.current === repositoryId) {
+          setReadinessLoading((previous) => ({
+            ...previous,
+            [pullNumber]: false,
+          }))
+        }
+      }
+    },
+    []
+  )
+
   useEffect(() => {
     if (!selectedRepositoryId) return
 
@@ -232,11 +311,14 @@ function PullRequests({ repositories }: Props) {
         setReviewResults(savedReviews)
         setRiskResults({})
         setRiskLoading({})
+        setReadinessResults({})
+        setReadinessLoading({})
 
         await Promise.all(
-          fetchedPRs.map((pr) =>
-            refreshPRRisk(repositoryId, pr.number)
-          )
+          fetchedPRs.flatMap((pr) => [
+            refreshPRRisk(repositoryId, pr.number),
+            refreshMergeReadiness(repositoryId, pr.number),
+          ])
         )
       } catch (err) {
         if (active && activeRepositoryIdRef.current === repositoryId) {
@@ -256,9 +338,8 @@ function PullRequests({ repositories }: Props) {
     return () => {
       active = false
     }
-  }, [selectedRepositoryId, refreshPRRisk])
-
-  const syncPullRequests = async () => {
+  }, [selectedRepositoryId, refreshPRRisk, refreshMergeReadiness])
+    const syncPullRequests = async () => {
     const repositoryId = selectedRepositoryId
 
     if (!repositoryId) return
@@ -274,6 +355,8 @@ function PullRequests({ repositories }: Props) {
     setError('')
     setRiskResults({})
     setRiskLoading({})
+    setReadinessResults({})
+    setReadinessLoading({})
 
     try {
       const response = await fetch(
@@ -305,11 +388,14 @@ function PullRequests({ repositories }: Props) {
       })
 
       setReviewResults(savedReviews)
+      setReadinessResults({})
+      setReadinessLoading({})
 
       await Promise.all(
-        syncedPRs.map((pr) =>
-          refreshPRRisk(repositoryId, pr.number)
-        )
+        syncedPRs.flatMap((pr) => [
+          refreshPRRisk(repositoryId, pr.number),
+          refreshMergeReadiness(repositoryId, pr.number),
+        ])
       )
     } catch (err) {
       if (isCurrentRequest()) {
@@ -378,7 +464,10 @@ function PullRequests({ repositories }: Props) {
         )
       )
 
-      await refreshPRRisk(repositoryId, pullNumber)
+      await Promise.all([
+        refreshPRRisk(repositoryId, pullNumber),
+        refreshMergeReadiness(repositoryId, pullNumber),
+      ])
     } catch (err) {
       if (isCurrentRequest()) {
         setError(
@@ -393,7 +482,6 @@ function PullRequests({ repositories }: Props) {
   }
 
   const handleRepositoryChange = (repositoryId: string) => {
-    // Invalidate all requests belonging to the previously selected repository.
     activeRepositoryIdRef.current = repositoryId
 
     riskRequestIdsRef.current = {}
@@ -410,6 +498,8 @@ function PullRequests({ repositories }: Props) {
     setReviewResults({})
     setRiskResults({})
     setRiskLoading({})
+    setReadinessResults({})
+    setReadinessLoading({})
   }
 
   const selectedRepository = repositories.find(
@@ -437,6 +527,14 @@ function PullRequests({ repositories }: Props) {
     'High Risk': 'border-white/15 bg-white/[0.06] text-[#c8c8c8]',
   }
 
+  const readinessStyles: Record<string, string> = {
+    ready: 'border-white/20 bg-white/[0.08] text-[#e5e5e5]',
+    needs_attention: 'border-white/15 bg-white/[0.05] text-[#c8c8c8]',
+    blocked: 'border-white/20 bg-white/[0.08] text-[#f5f5f5]',
+    insufficient_data: 'border-slate-500/30 bg-slate-500/10 text-[#a0a0a0]',
+    already_merged: 'border-white/20 bg-white/[0.08] text-[#a0a0a0]',
+  }
+
   const getScoreColor = (score: number) => {
     if (score >= 75) return 'bg-neutral-200'
     if (score >= 60) return 'bg-neutral-300'
@@ -450,8 +548,7 @@ function PullRequests({ repositories }: Props) {
     if (score >= 25) return 'bg-neutral-300'
     return 'bg-neutral-200'
   }
-
-  return (
+    return (
     <section className="space-y-7">
       <div className="relative overflow-hidden rounded-2xl border border-white/[0.08] bg-[#101010] px-6 py-7 sm:px-8">
         <div className="pointer-events-none absolute -right-16 -top-24 h-64 w-64 rounded-full bg-white/[0.035] blur-3xl" />
@@ -588,6 +685,7 @@ function PullRequests({ repositories }: Props) {
                 {pullRequests.map((pr) => {
                   const review = reviewResults[pr.number] || pr.aiReview
                   const risk = riskResults[pr.number]
+                  const readiness = readinessResults[pr.number]
 
                   return (
                     <div key={pr._id} className="space-y-5 p-5">
@@ -980,14 +1078,188 @@ function PullRequests({ repositories }: Props) {
                         )}
                       </div>
 
+                      <div className="space-y-4 rounded-xl border border-white/10 bg-[#0d0d0d] p-4">
+                        <div className="flex flex-wrap items-center justify-between gap-3">
+                          <div>
+                            <h4 className="font-semibold text-[#f5f5f5]">
+                              Merge Readiness
+                            </h4>
+                            <p className="mt-1 text-xs text-[#858585]">
+                              Evidence-based assessment of this pull request.
+                            </p>
+                          </div>
+
+                          <button
+                            onClick={() =>
+                              refreshMergeReadiness(
+                                selectedRepositoryId,
+                                pr.number
+                              )
+                            }
+                            disabled={!!readinessLoading[pr.number]}
+                            className="flex items-center gap-2 rounded-lg border border-white/15 bg-white/[0.06] px-3 py-2 text-xs font-medium text-[#e5e5e5] transition hover:bg-white/[0.10] disabled:cursor-not-allowed disabled:opacity-50"
+                          >
+                            <RefreshCw
+                              size={13}
+                              className={
+                                readinessLoading[pr.number]
+                                  ? 'animate-spin'
+                                  : ''
+                              }
+                            />
+                            Refresh readiness
+                          </button>
+                        </div>
+
+                        {readinessLoading[pr.number] && !readiness ? (
+                          <p className="flex items-center gap-2 text-sm text-[#a0a0a0]">
+                            <Loader2 size={15} className="animate-spin" />
+                            Evaluating merge readiness...
+                          </p>
+                        ) : !readiness ? (
+                          <p className="text-sm text-[#a0a0a0]">
+                            Merge readiness is not available yet. Try refreshing.
+                          </p>
+                        ) : (
+                          <>
+                            <div className="grid gap-3 sm:grid-cols-2">
+                              <div className="rounded-lg border border-white/[0.08] bg-[#111111] p-4">
+                                <p className="text-xs text-[#a0a0a0]">
+                                  Readiness Status
+                                </p>
+
+                                <span
+                                  className={`mt-3 inline-flex rounded-full border px-3 py-1.5 text-sm font-semibold ${readinessStyles[readiness.status] || readinessStyles.insufficient_data}`}
+                                >
+                                  {readiness.status.replace(/_/g, ' ')}
+                                </span>
+                              </div>
+
+                              <div className="rounded-lg border border-white/[0.08] bg-[#111111] p-4">
+                                <p className="text-xs text-[#a0a0a0]">
+                                  Evidence Confidence
+                                </p>
+
+                                <p className="mt-3 text-lg font-semibold capitalize text-[#f5f5f5]">
+                                  {readiness.confidence}
+                                </p>
+                              </div>
+                            </div>
+
+                            <div className="rounded-lg border border-white/[0.08] bg-[#111111] p-4">
+                              <p className="text-xs text-[#a0a0a0]">
+                                Merge Eligibility Based on Available Evidence
+                              </p>
+
+                              <p className="mt-2 text-sm font-medium text-[#e5e5e5]">
+                                {readiness.canMergeBasedOnAvailableEvidence
+                                  ? 'No known blockers in the available evidence'
+                                  : 'Merge is not confirmed by the available evidence'}
+                              </p>
+
+                              <p className="mt-2 text-xs leading-relaxed text-[#858585]">
+                                This assessment does not perform a merge.
+                                Verify GitHub requirements and complete human review.
+                              </p>
+                            </div>
+
+                            <div>
+                              <p className="mb-3 text-xs font-medium uppercase tracking-wide text-[#858585]">
+                                Readiness Checks ({readiness.checks.length})
+                              </p>
+
+                              {readiness.checks.length === 0 ? (
+                                <p className="text-sm text-[#a0a0a0]">
+                                  No readiness checks were returned.
+                                </p>
+                              ) : (
+                                <div className="space-y-2">
+                                  {readiness.checks.map((check) => (
+                                    <div
+                                      key={check.id}
+                                      className="rounded-lg border border-white/[0.08] bg-[#111111] p-3"
+                                    >
+                                      <div className="flex flex-wrap items-center justify-between gap-2">
+                                        <p className="text-sm font-medium text-[#e5e5e5]">
+                                          {check.label}
+                                        </p>
+
+                                        <span className="rounded-full border border-white/15 bg-white/[0.05] px-2 py-1 text-[10px] uppercase text-[#c8c8c8]">
+                                          {check.status}
+                                        </span>
+                                      </div>
+
+                                      <p className="mt-2 text-xs leading-relaxed text-[#a0a0a0]">
+                                        {check.detail}
+                                      </p>
+                                    </div>
+                                  ))}
+                                </div>
+                              )}
+                            </div>
+
+                            {[
+                              {
+                                title: 'Blockers',
+                                items: readiness.blockers,
+                              },
+                              {
+                                title: 'Warnings',
+                                items: readiness.warnings,
+                              },
+                              {
+                                title: 'Missing Evidence',
+                                items: readiness.missingEvidence,
+                              },
+                            ].map((group) => (
+                              <div key={group.title}>
+                                <p className="mb-2 text-xs font-medium uppercase tracking-wide text-[#858585]">
+                                  {group.title} ({group.items.length})
+                                </p>
+
+                                {group.items.length === 0 ? (
+                                  <p className="text-sm text-[#858585]">
+                                    None reported.
+                                  </p>
+                                ) : (
+                                  <ul className="space-y-2">
+                                    {group.items.map((item, index) => (
+                                      <li
+                                        key={`${group.title}-${index}`}
+                                        className="flex gap-2 text-sm leading-relaxed text-[#c4c4c4]"
+                                      >
+                                        <AlertCircle
+                                          size={14}
+                                          className="mt-0.5 shrink-0 text-[#a0a0a0]"
+                                        />
+                                        {item}
+                                      </li>
+                                    ))}
+                                  </ul>
+                                )}
+                              </div>
+                            ))}
+
+                            <p className="text-[11px] text-[#707070]">
+                              Evaluated on{' '}
+                              {new Date(readiness.evaluatedAt).toLocaleString()}
+                            </p>
+                          </>
+                        )}
+                      </div>
+
                       <SecurityAnalysis
                         key={`${selectedRepositoryId}-${pr.number}`}
                         repositoryId={selectedRepositoryId}
                         pullNumber={pr.number}
                         initialReview={pr.securityReview}
-                        onAnalysisComplete={() =>
-                          refreshPRRisk(selectedRepositoryId, pr.number)
-                        }
+                        onAnalysisComplete={() => {
+                          void refreshPRRisk(selectedRepositoryId, pr.number)
+                          void refreshMergeReadiness(
+                            selectedRepositoryId,
+                            pr.number
+                          )
+                        }}
                       />
 
                       <ReviewHistory

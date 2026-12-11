@@ -1,8 +1,10 @@
+
 export type ReadinessStatus =
   | 'ready'
   | 'needs_attention'
   | 'blocked'
-  | 'insufficient_data';
+  | 'insufficient_data'
+  | 'already_merged';
 
 type Severity = 'critical' | 'high' | 'medium' | 'low';
 
@@ -90,11 +92,11 @@ export const calculateMergeReadiness = (
       'pr_state',
       'Pull request state',
       'passed',
-      'Pull request is already merged.'
+      'Pull request has already been merged.'
     );
 
     return {
-      status: 'ready',
+      status: 'already_merged',
       canMergeBasedOnAvailableEvidence: false,
       confidence: 'high',
       checks,

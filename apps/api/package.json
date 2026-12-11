@@ -7,7 +7,7 @@
     "dev": "tsx watch src/server.ts",
     "build": "tsc",
     "start": "node dist/server.js",
-    "test": "node --import tsx --test src/services/securityRules.service.test.ts src/services/securityReview.service.test.ts src/services/prRisk.service.test.ts"
+    "test": "node --import tsx --test src/services/securityRules.service.test.ts src/services/securityReview.service.test.ts src/services/prRisk.service.test.ts src/services/mergeReadiness.service.test.ts"
   },
   "keywords": [],
   "author": "",
@@ -30,4 +30,3 @@
     "typescript": "^7.0.2"
   }
 }
-

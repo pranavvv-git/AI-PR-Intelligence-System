@@ -1,3 +1,4 @@
+﻿
 import { useEffect, useState } from 'react'
 import {
   GitPullRequest,
@@ -14,12 +15,12 @@ import {
   RefreshCw,
   Lock,
   Globe,
-  Sparkles,
   ShieldAlert,
   Menu,
   X,
 } from 'lucide-react'
 
+import LandingPage from './components/LandingPage'
 import PullRequests from './components/PullRequests'
 import Analytics from './components/Analytics'
 
@@ -44,10 +45,12 @@ type Repository = {
 
 const navigation = [
   { label: 'Overview', icon: LayoutDashboard },
+  { label: 'Workspace', icon: FolderGit2 },
   { label: 'Pull Requests', icon: GitPullRequest },
   { label: 'Repositories', icon: FolderGit2 },
   { label: 'Code Intelligence', icon: Code2 },
   { label: 'Analytics', icon: ChartNoAxesCombined },
+  { label: 'Settings', icon: Settings },
 ]
 
 function App() {
@@ -78,6 +81,7 @@ function App() {
       setRepositories(data.repositories || [])
     } catch (error) {
       console.error('Repository sync failed:', error)
+
       setRepoError(
         error instanceof Error ? error.message : 'Repository sync failed',
       )
@@ -125,10 +129,26 @@ function App() {
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }
 
-  const isOverview = activePage === 'Overview'
+  const isLandingPage = activePage === 'Overview'
+  const isWorkspace = activePage === 'Workspace'
 
+  // Landing page
+  if (isLandingPage) {
+    return (
+      <LandingPage
+        connected={Boolean(user)}
+        syncing={repoLoading}
+        repositoryCount={repositories.length}
+        onConnect={connectGitHub}
+        onSync={syncRepositories}
+        onExplore={() => changePage('Workspace')}
+      />
+    )
+  }
+
+  // Dashboard and workspace
   return (
-    <div className="relative min-h-screen overflow-x-hidden bg-[#080808] text-neutral-200">
+    <div className="sky-workspace relative min-h-screen overflow-x-hidden bg-[#080808] text-neutral-200">
 
       {/* Background atmosphere */}
       <div className="pointer-events-none fixed inset-0 overflow-hidden">
@@ -241,15 +261,6 @@ function App() {
                   {item.label}
                 </button>
               ))}
-
-              <button
-                type="button"
-                onClick={() => changePage('Settings')}
-                className="flex items-center gap-2 rounded-lg px-3 py-3 text-left text-xs text-neutral-500 hover:bg-white/[0.04] hover:text-white"
-              >
-                <Settings size={15} />
-                Settings
-              </button>
             </div>
           </nav>
         )}
@@ -276,107 +287,36 @@ function App() {
       {/* Main content */}
       <main className="relative mx-auto min-h-screen max-w-[1500px] px-5 sm:px-8">
 
-        {/* Hero */}
-        {isOverview && (
-          <section className="relative flex min-h-[570px] flex-col justify-center overflow-hidden border-b border-white/[0.07] py-20 sm:min-h-[620px] sm:py-28">
-
-            {/* Abstract light curve atmosphere */}
-            <div className="pointer-events-none absolute inset-0 overflow-hidden">
-              <div className="absolute -right-40 top-20 h-[420px] w-[850px] rotate-[-19deg] rounded-[50%] border-t border-white/[0.10] blur-[1px]" />
-              <div className="absolute -right-40 top-24 h-[420px] w-[850px] rotate-[-19deg] rounded-[50%] border-t border-white/[0.06] blur-xl" />
-              <div className="absolute right-[-10%] top-28 h-[380px] w-[600px] rounded-full bg-white/[0.025] blur-[110px]" />
-              <div className="absolute bottom-0 left-0 h-40 w-full bg-gradient-to-t from-[#080808] to-transparent" />
-            </div>
-
-            <div className="relative z-10 max-w-4xl">
-              <div className="mb-8 inline-flex items-center gap-2 text-xs text-neutral-400">
-                <Sparkles size={14} />
-                <span>Intelligent Developer Platform</span>
-              </div>
-
-              <h1 className="max-w-5xl text-5xl font-semibold leading-[1.08] tracking-[-0.055em] text-white sm:text-6xl lg:text-7xl xl:text-[88px]">
-                AI PR Intelligence
-                <span className="mt-1 block text-neutral-400">
-                  System.
-                </span>
-              </h1>
-
-              <p className="mt-7 max-w-2xl text-sm leading-7 text-neutral-400 sm:text-base sm:leading-8">
-                Understand every pull request. Detect security risks.
-                Improve code quality with intelligent analysis built
-                for modern software engineering teams.
-              </p>
-
-              <div className="mt-9 flex flex-wrap items-center gap-3">
-                <button
-                  type="button"
-                  onClick={() => changePage('Pull Requests')}
-                  className="flex items-center gap-2 rounded-lg bg-white px-5 py-3 text-xs font-semibold text-black transition hover:bg-neutral-200"
-                >
-                  Explore workspace
-                  <ArrowUpRight size={15} />
-                </button>
-
-                <button
-                  type="button"
-                  onClick={user ? syncRepositories : connectGitHub}
-                  disabled={repoLoading}
-                  className="flex items-center gap-2 rounded-lg border border-white/15 bg-white/[0.035] px-5 py-3 text-xs font-medium text-white transition hover:border-white/30 hover:bg-white/[0.07] disabled:opacity-50"
-                >
-                  {user ? 'Sync repositories' : 'Connect GitHub'}
-                  <GitPullRequest size={14} />
-                </button>
-              </div>
-            </div>
-
-            {/* Platform highlights */}
-            <div className="relative z-10 mt-20 grid grid-cols-2 gap-6 border-t border-white/[0.08] pt-7 sm:grid-cols-4">
-              {[
-                { icon: Code2, label: 'AI Code Review' },
-                { icon: ShieldAlert, label: 'Security Analysis' },
-                { icon: AlertTriangle, label: 'PR Risk Intelligence' },
-                { icon: ChartNoAxesCombined, label: 'Engineering Analytics' },
-              ].map((feature) => (
-                <div
-                  key={feature.label}
-                  className="flex items-center gap-3 text-neutral-400"
-                >
-                  <feature.icon size={17} className="shrink-0 text-neutral-300" />
-                  <span className="text-xs">{feature.label}</span>
-                </div>
-              ))}
-            </div>
-          </section>
-        )}
-
         {/* Workspace content */}
         <div className="relative mx-auto max-w-[1400px] space-y-8 py-10 sm:py-12">
 
-          {/* Page heading for inner pages */}
-          {!isOverview && (
-            <section className="border-b border-white/[0.07] pb-7">
-              <p className="mb-3 text-[10px] uppercase tracking-[0.2em] text-neutral-600">
-                AI PR Intelligence / Workspace
-              </p>
+          {/* Page heading */}
+          <section className="border-b border-white/[0.07] pb-7">
+            <p className="mb-3 text-[10px] uppercase tracking-[0.2em] text-neutral-600">
+              AI PR Intelligence / Workspace
+            </p>
 
-              <h1 className="text-3xl font-semibold tracking-tight text-white sm:text-4xl">
-                {activePage}
-              </h1>
+            <h1 className="text-3xl font-semibold tracking-tight text-white sm:text-4xl">
+              {activePage}
+            </h1>
 
-              <p className="mt-3 text-sm text-neutral-500">
-                {activePage === 'Pull Requests'
+            <p className="mt-3 text-sm text-neutral-500">
+              {activePage === 'Workspace'
+                ? 'Your developer activity, repositories and engineering overview.'
+                : activePage === 'Pull Requests'
                   ? 'Review pull requests, analyze code quality and understand release risks.'
                   : activePage === 'Repositories'
                     ? 'Explore and manage your connected GitHub repositories.'
                     : activePage === 'Analytics'
                       ? 'Engineering performance, code quality and security insights.'
-                      : 'Intelligent insights for your software engineering workflow.'}
-              </p>
-            </section>
-          )}
+                      : activePage === 'Settings'
+                        ? 'Manage your connected account and workspace preferences.'
+                        : 'Intelligent insights for your software engineering workflow.'}
+            </p>
+          </section>
 
-          {/* Overview content */}
-          {isOverview && (
+          {/* Workspace overview */}
+          {isWorkspace && (
             <>
               <section>
                 <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
@@ -717,5 +657,4 @@ function App() {
     </div>
   )
 }
-
 export default App

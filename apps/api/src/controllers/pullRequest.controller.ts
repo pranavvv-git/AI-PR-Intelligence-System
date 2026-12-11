@@ -16,6 +16,7 @@ import { decryptToken } from '../services/tokenEncryption.service.js';
 import { reviewPullRequestDiff } from '../services/aiReview.service.js';
 import { runSecurityAnalysis } from '../services/securityEngine.service.js';
 import { calculatePRRisk } from '../services/prRisk.service.js';
+import { calculateMergeReadiness } from '../services/mergeReadiness.service.js';
 
 export const syncPullRequests = async (
   req: Request,
@@ -770,6 +771,97 @@ export const getPullRequestRisk = async (
     res.status(500).json({
       success: false,
       message: 'Could not calculate pull request risk',
+    });
+  }
+};
+
+export const getPullRequestReadiness = async (
+  req: Request,
+  res: Response
+): Promise<void> => {
+  try {
+    const { repositoryId, pullNumber } = req.params;
+    const parsedPullNumber = Number(pullNumber);
+
+    if (!Number.isInteger(parsedPullNumber) || parsedPullNumber <= 0) {
+      res.status(400).json({
+        success: false,
+        message: 'Invalid pull request number',
+      });
+      return;
+    }
+
+    const repository = await Repository.findOne({
+      _id: repositoryId,
+      userId: req.session.userId,
+    });
+
+    if (!repository) {
+      res.status(404).json({
+        success: false,
+        message: 'Repository not found',
+      });
+      return;
+    }
+
+    const pullRequest = await PullRequest.findOne({
+      repositoryId: repository._id,
+      number: parsedPullNumber,
+    });
+
+    if (!pullRequest) {
+      res.status(404).json({
+        success: false,
+        message: 'Pull request not found',
+      });
+      return;
+    }
+
+    const readiness = calculateMergeReadiness({
+      state: pullRequest.state,
+      merged: pullRequest.merged,
+
+      aiReview: pullRequest.aiReview
+        ? {
+            riskLevel: pullRequest.aiReview.riskLevel,
+            findings: pullRequest.aiReview.findings.map((finding) => ({
+              severity: finding.severity,
+              title: finding.title,
+            })),
+          }
+        : undefined,
+
+      securityReview: pullRequest.securityReview
+        ? {
+            riskLevel: pullRequest.securityReview.riskLevel,
+            findings: pullRequest.securityReview.findings.map((finding) => ({
+              severity: finding.severity,
+              title: finding.title,
+            })),
+          }
+        : undefined,
+
+      githubContext: pullRequest.githubContext
+        ? {
+            reviewStatus: pullRequest.githubContext.reviewStatus,
+            checksStatus: pullRequest.githubContext.checksStatus,
+            mergeability: pullRequest.githubContext.mergeability,
+            syncedAt: pullRequest.githubContext.syncedAt,
+          }
+        : undefined,
+    });
+
+    res.status(200).json({
+      success: true,
+      pullNumber: parsedPullNumber,
+      readiness,
+    });
+  } catch (error) {
+    console.error('PR merge readiness calculation failed:', error);
+
+    res.status(500).json({
+      success: false,
+      message: 'Could not calculate pull request merge readiness',
     });
   }
 };

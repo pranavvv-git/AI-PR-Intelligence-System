@@ -7,7 +7,7 @@ import {
   Sparkles,
 } from 'lucide-react';
 
-const API_URL = 'http://127.0.0.1:5000/api';
+import { API_URL } from '../config/api';
 
 type Severity = 'critical' | 'high' | 'medium' | 'low';
 

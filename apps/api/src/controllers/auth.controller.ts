@@ -11,13 +11,24 @@ export const startGitHubAuth = (
   req: Request,
   res: Response
 ): void => {
+  const clientId = process.env.GITHUB_CLIENT_ID;
+  const callbackUrl = process.env.GITHUB_CALLBACK_URL;
+
+  if (!clientId || !callbackUrl) {
+    res.status(500).json({
+      success: false,
+      message: 'GitHub OAuth configuration is missing',
+    });
+    return;
+  }
+
   const state = crypto.randomBytes(32).toString('hex');
 
   req.session.oauthState = state;
 
   const params = new URLSearchParams({
-    client_id: process.env.GITHUB_CLIENT_ID!,
-    redirect_uri: 'http://127.0.0.1:5000/api/auth/github/callback',
+    client_id: clientId,
+    redirect_uri: callbackUrl,
     scope: 'read:user user:email public_repo',
     state,
   });
@@ -35,6 +46,7 @@ export const githubCallback = async (
 
   if (error) {
     delete req.session.oauthState;
+
     res.status(400).json({
       success: false,
       message: 'GitHub authorization was cancelled or denied',
@@ -84,8 +96,8 @@ export const githubCallback = async (
             : undefined,
           refreshTokenExpiresAt: tokens.refresh_token_expires_in
             ? new Date(
-              Date.now() + tokens.refresh_token_expires_in * 1000
-            )
+                Date.now() + tokens.refresh_token_expires_in * 1000
+              )
             : undefined,
         },
       },
@@ -95,12 +107,10 @@ export const githubCallback = async (
         runValidators: true,
       }
     );
+    req.session.regenerate((regenerateError) => {
+      if (regenerateError) {
+        console.error('Session regeneration failed');
 
-    req.session.userId = user._id.toString();
-
-    req.session.save((sessionError) => {
-      if (sessionError) {
-        console.error('Session save failed');
         res.status(500).json({
           success: false,
           message: 'Could not create login session',
@@ -108,7 +118,23 @@ export const githubCallback = async (
         return;
       }
 
-      res.redirect('http://127.0.0.1:5173');
+      req.session.userId = user._id.toString();
+
+      req.session.save((sessionError) => {
+        if (sessionError) {
+          console.error('Session save failed');
+
+          res.status(500).json({
+            success: false,
+            message: 'Could not create login session',
+          });
+          return;
+        }
+
+        res.redirect(
+          process.env.CLIENT_URL || 'http://127.0.0.1:5173'
+        );
+      });
     });
   } catch (error) {
     console.error('GitHub OAuth callback failed:', error);
@@ -119,6 +145,7 @@ export const githubCallback = async (
     });
   }
 };
+
 export const getCurrentUser = async (
   req: Request,
   res: Response

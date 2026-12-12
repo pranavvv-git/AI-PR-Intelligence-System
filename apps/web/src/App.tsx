@@ -1,4 +1,4 @@
-﻿
+
 import { useEffect, useState } from 'react'
 import {
   GitPullRequest,
@@ -24,7 +24,7 @@ import LandingPage from './components/LandingPage'
 import PullRequests from './components/PullRequests'
 import Analytics from './components/Analytics'
 
-const API_URL = 'http://127.0.0.1:5000/api'
+import { API_URL } from './config/api'
 
 type GitHubUser = {
   username: string

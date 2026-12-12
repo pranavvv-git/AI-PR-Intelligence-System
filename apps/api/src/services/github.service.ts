@@ -15,16 +15,13 @@ const getAuthConfig = (accessToken: string) => ({
 });
 
 export const getUserRepositories = async (accessToken: string) => {
-  const response = await githubApi.get(
-    '/user/repos',
-    {
-      ...getAuthConfig(accessToken),
-      params: {
-        sort: 'updated',
-        per_page: 100,
-      },
-    }
-  );
+  const response = await githubApi.get('/user/repos', {
+    ...getAuthConfig(accessToken),
+    params: {
+      sort: 'updated',
+      per_page: 100,
+    },
+  });
 
   return response.data;
 };
@@ -68,7 +65,6 @@ export const getPullRequestDiff = async (
   return response.data;
 };
 
-// Fetch files changed in a pull request.
 export const getPullRequestFiles = async (
   owner: string,
   repo: string,
@@ -88,7 +84,6 @@ export const getPullRequestFiles = async (
   return response.data;
 };
 
-// Fetch submitted reviews and their states.
 export const getPullRequestReviews = async (
   owner: string,
   repo: string,
@@ -108,7 +103,6 @@ export const getPullRequestReviews = async (
   return response.data;
 };
 
-// Fetch CI check runs for the latest PR head commit.
 export const getPullRequestChecks = async (
   owner: string,
   repo: string,
@@ -142,9 +136,10 @@ export const exchangeGitHubCode = async (
 ): Promise<GitHubTokenResponse> => {
   const clientId = process.env.GITHUB_CLIENT_ID;
   const clientSecret = process.env.GITHUB_CLIENT_SECRET;
+  const callbackUrl = process.env.GITHUB_CALLBACK_URL;
 
-  if (!clientId || !clientSecret) {
-    throw new Error('GitHub OAuth credentials are missing');
+  if (!clientId || !clientSecret || !callbackUrl) {
+    throw new Error('GitHub OAuth configuration is missing');
   }
 
   const response = await axios.post<GitHubTokenResponse>(
@@ -153,7 +148,7 @@ export const exchangeGitHubCode = async (
       client_id: clientId,
       client_secret: clientSecret,
       code,
-      redirect_uri: 'http://127.0.0.1:5000/api/auth/github/callback',
+      redirect_uri: callbackUrl,
     },
     {
       headers: {

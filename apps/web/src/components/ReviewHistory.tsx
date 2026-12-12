@@ -11,7 +11,7 @@ import {
   Clock,
 } from 'lucide-react'
 
-const API_URL = 'http://127.0.0.1:5000/api'
+import { API_URL } from '../config/api'
 
 interface ReviewFinding {
   severity: 'critical' | 'high' | 'medium' | 'low'
@@ -325,7 +325,7 @@ export default function ReviewHistory({
                           <Clock size={12} />
                           <span>{formatDate(item.reviewedAt)}</span>
 
-                          <span className="text-neutral-700">•</span>
+                          <span className="text-neutral-700">ΓÇó</span>
 
                           <span>
                             {item.findings?.length || 0} findings
@@ -442,7 +442,7 @@ export default function ReviewHistory({
 
                               {finding.confidence !== undefined && (
                                 <p className="mt-3 border-t border-white/[0.06] pt-3 text-xs text-neutral-500">
-                                  Confidence: {finding.confidence}%
+                                  Confidence: {Math.round(finding.confidence * 100)}%
                                 </p>
                               )}
                             </div>

@@ -14,7 +14,7 @@ import {
 import SecurityAnalysis from './SecurityAnalysis'
 import ReviewHistory from './ReviewHistory'
 
-const API_URL = 'http://127.0.0.1:5000/api'
+import { API_URL } from '../config/api'
 
 type Repository = {
   _id: string

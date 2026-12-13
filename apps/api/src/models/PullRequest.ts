@@ -60,13 +60,22 @@ export interface IPullRequest extends Document {
     syncedAt: Date;
   };
 
-  aiReview?: {
-    summary: string;
-    qualityScore: number;
-    riskLevel: 'low' | 'medium' | 'high' | 'critical';
-    findings: ReviewFinding[];
-    reviewedAt: Date;
+aiReview?: {
+  summary: string;
+  qualityScore: number;
+  riskLevel: 'low' | 'medium' | 'high' | 'critical';
+  findings: ReviewFinding[];
+  reviewedAt: Date;
+  reviewCoverage: {
+    status: 'complete' | 'partial';
+    isComplete: boolean;
+    totalFiles: number;
+    reviewedFiles: number;
+    skippedFiles: string[];
+    totalChunks: number;
+    reviewedChunks: number;
   };
+};
 
   securityReview?: {
     summary: string;
@@ -157,18 +166,34 @@ const pullRequestSchema = new Schema<IPullRequest>(
       syncedAt: Date,
     },
 
-    aiReview: {
-      summary: String,
-      qualityScore: { type: Number, min: 0, max: 100 },
-      riskLevel: {
-        type: String,
-        enum: ['low', 'medium', 'high', 'critical'],
-      },
-      findings: [findingSchema],
-      reviewedAt: Date,
+   aiReview: {
+  summary: String,
+  qualityScore: { type: Number, min: 0, max: 100 },
+  riskLevel: {
+    type: String,
+    enum: ['low', 'medium', 'high', 'critical'],
+  },
+  findings: [findingSchema],
+  reviewedAt: Date,
+  reviewCoverage: {
+    status: {
+      type: String,
+      enum: ['complete', 'partial'],
+      default: 'partial',
     },
+    isComplete: {
+      type: Boolean,
+      default: false,
+    },
+    totalFiles: { type: Number, default: 0 },
+    reviewedFiles: { type: Number, default: 0 },
+    skippedFiles: { type: [String], default: [] },
+    totalChunks: { type: Number, default: 0 },
+    reviewedChunks: { type: Number, default: 0 },
+  },
+},
 
-    securityReview: {
+   securityReview: {
       summary: String,
       riskLevel: {
         type: String,

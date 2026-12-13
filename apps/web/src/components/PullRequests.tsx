@@ -6,7 +6,6 @@ import {
   GitBranch,
   Sparkles,
   AlertCircle,
-  CheckCircle2,
   Loader2,
   ShieldAlert,
   Gauge,
@@ -37,6 +36,15 @@ type AIReviewResult = {
   riskLevel: 'low' | 'medium' | 'high' | 'critical'
   findings: Finding[]
   reviewedAt?: string
+  reviewCoverage: {
+    status: 'complete' | 'partial'
+    isComplete: boolean
+    totalFiles: number
+    reviewedFiles: number
+    skippedFiles: string[]
+    totalChunks: number
+    reviewedChunks: number
+  }
 }
 
 type SecurityReview = {
@@ -721,67 +729,86 @@ function PullRequests({ repositories }: Props) {
                           <div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-[#858585]">
                             <GitBranch size={13} />
                             <span>{pr.headBranch}</span>
-                            <span>→</span>
+                            <span>â†’</span>
                             <span>{pr.baseBranch}</span>
                           </div>
                         </div>
 
                         <div className="flex shrink-0 flex-col items-start gap-2 sm:items-end">
                           <span
-                            className={`rounded-full border px-2.5 py-1 text-[11px] ${
-                              pr.merged
-                                ? 'border-white/15 bg-white/[0.06] text-[#c8c8c8]'
-                                : pr.state === 'open'
-                                  ? 'border-white/15 bg-white/[0.06] text-[#c8c8c8]'
-                                  : 'border-slate-500/20 bg-slate-500/10 text-[#a0a0a0]'
-                            }`}
-                          >
-                            {pr.merged
-                              ? 'Merged'
-                              : pr.state === 'open'
-                                ? 'Open'
-                                : 'Closed'}
-                          </span>
+  className={`rounded-full border px-2.5 py-1 text-[11px] ${
+    pr.merged
+      ? 'border-white/15 bg-white/[0.06] text-[#c8c8c8]'
+      : pr.state === 'open'
+        ? 'border-white/15 bg-white/[0.06] text-[#c8c8c8]'
+        : 'border-slate-500/20 bg-slate-500/10 text-[#a0a0a0]'
+  }`}
+>
+  {pr.merged ? 'Merged' : pr.state === 'open' ? 'Open' : 'Closed'}
+</span>
 
-                          <span className="text-[11px] text-[#858585]">
-                            Updated{' '}
-                            {new Date(pr.githubUpdatedAt).toLocaleDateString()}
-                          </span>
-                        </div>
-                      </div>
+<span className="text-[11px] text-[#858585]">
+  Updated {new Date(pr.githubUpdatedAt).toLocaleDateString()}
+</span>
 
-                      <button
-                        onClick={() => runAIReview(pr.number)}
-                        disabled={reviewingPR !== null}
-                        className="flex items-center gap-2 rounded-lg border border-white/15 bg-white/[0.06] px-4 py-2 text-sm font-medium text-neutral-200 transition hover:bg-white/[0.10] disabled:cursor-not-allowed disabled:opacity-50"
-                      >
-                        {reviewingPR === pr.number ? (
-                          <Loader2 size={15} className="animate-spin" />
-                        ) : (
-                          <Sparkles size={15} />
-                        )}
+<button
+  onClick={() => runAIReview(pr.number)}
+  disabled={reviewingPR === pr.number || !selectedRepositoryId}
+  className="mt-2 flex items-center gap-2 rounded-lg border border-white/15 bg-white/[0.06] px-3 py-2 text-xs font-medium text-[#e5e5e5] transition hover:bg-white/[0.10] disabled:cursor-not-allowed disabled:opacity-50"
+>
+  {reviewingPR === pr.number ? (
+    <Loader2 size={14} className="animate-spin" />
+  ) : (
+    <Sparkles size={14} />
+  )}
+  {reviewingPR === pr.number ? 'Reviewing...' : review ? 'Run AI Review Again' : 'Run AI Review'}
+</button>
+</div>
+</div>
 
-                        {reviewingPR === pr.number
-                          ? 'Analyzing code...'
-                          : review
-                            ? 'Run AI Review Again'
-                            : 'Run AI Review'}
-                      </button>
+{review && (
+  <div className="space-y-4">
+    <div className="rounded-lg border border-white/[0.08] bg-white/[0.03] p-4 space-y-3">
+      <div className="flex items-center justify-between">
+        <span className="text-sm font-medium text-neutral-200">Review Coverage</span>
+        <span className={`rounded-full px-2.5 py-1 text-xs font-medium ${
+          review.reviewCoverage?.isComplete
+            ? 'bg-green-500/10 text-green-400'
+            : 'bg-yellow-500/10 text-yellow-400'
+        }`}>
+          {review.reviewCoverage?.status ?? 'Unknown'}
+        </span>
+      </div>
 
-                      {review && (
-                        <div className="space-y-4 rounded-lg border border-white/[0.08] bg-[#0d0d0d] p-4">
-                          <div className="flex items-center gap-2">
-                            <CheckCircle2
-                              size={18}
-                              className="text-[#c8c8c8]"
-                            />
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        <div>
+          <p className="text-xs text-neutral-500">Files Reviewed</p>
+          <p className="text-lg font-semibold text-white">
+            {review.reviewCoverage?.reviewedFiles ?? 0}/{review.reviewCoverage?.totalFiles ?? 0}
+          </p>
+        </div>
+        <div>
+          <p className="text-xs text-neutral-500">Chunks Reviewed</p>
+          <p className="text-lg font-semibold text-white">
+            {review.reviewCoverage?.reviewedChunks ?? 0}/{review.reviewCoverage?.totalChunks ?? 0}
+          </p>
+        </div>
+        <div>
+          <p className="text-xs text-neutral-500">Skipped Files</p>
+          <p className="text-lg font-semibold text-white">
+            {review.reviewCoverage?.skippedFiles?.length ?? 0}
+          </p>
+        </div>
+      </div>
 
-                            <h4 className="font-semibold text-[#f5f5f5]">
-                              AI Review Results
-                            </h4>
-                          </div>
+      {!review.reviewCoverage?.isComplete && (
+        <p className="text-xs text-yellow-400">
+          Review incomplete. Zero findings do not prove the entire PR is issue-free.
+        </p>
+      )}
+    </div>
 
-                          <div className="grid gap-3 sm:grid-cols-2">
+    <div className="grid gap-3 sm:grid-cols-2">
                             <div className="rounded-lg border border-white/[0.08] bg-[#111111] p-4">
                               <div className="flex items-center gap-2 text-xs text-[#a0a0a0]">
                                 <Gauge size={15} />

@@ -1,5 +1,4 @@
-
-import { useEffect, useState } from 'react'
+﻿import { useEffect, useState } from 'react'
 import {
   GitPullRequest,
   LayoutDashboard,
@@ -23,6 +22,7 @@ import {
 import LandingPage from './components/LandingPage'
 import PullRequests from './components/PullRequests'
 import Analytics from './components/Analytics'
+import RepositoryHealth from './components/RepositoryHealth'
 
 import { API_URL } from './config/api'
 
@@ -50,6 +50,7 @@ const navigation = [
   { label: 'Repositories', icon: FolderGit2 },
   { label: 'Code Intelligence', icon: Code2 },
   { label: 'Analytics', icon: ChartNoAxesCombined },
+  { label: 'Repository Health', icon: ShieldCheck },
   { label: 'Settings', icon: Settings },
 ]
 
@@ -132,7 +133,6 @@ function App() {
   const isLandingPage = activePage === 'Overview'
   const isWorkspace = activePage === 'Workspace'
 
-  // Landing page
   if (isLandingPage) {
     return (
       <LandingPage
@@ -142,11 +142,11 @@ function App() {
         onConnect={connectGitHub}
         onSync={syncRepositories}
         onExplore={() => changePage('Workspace')}
+        onNavigate={changePage}
       />
     )
   }
 
-  // Dashboard and workspace
   return (
     <div className="sky-workspace relative min-h-screen overflow-x-hidden bg-[#080808] text-neutral-200">
 
@@ -187,11 +187,10 @@ function App() {
                 key={item.label}
                 type="button"
                 onClick={() => changePage(item.label)}
-                className={`rounded-lg px-3 py-2.5 text-xs transition duration-200 ${
-                  activePage === item.label
+                className={`rounded-lg px-3 py-2.5 text-xs transition duration-200 ${activePage === item.label
                     ? 'bg-white/[0.09] text-white'
                     : 'text-neutral-500 hover:bg-white/[0.04] hover:text-white'
-                }`}
+                  }`}
               >
                 {item.label}
               </button>
@@ -241,7 +240,6 @@ function App() {
             </button>
           </div>
         </div>
-
         {/* Mobile navigation */}
         {mobileMenuOpen && (
           <nav className="border-t border-white/[0.08] bg-[#0b0b0b] px-5 py-3 xl:hidden">
@@ -251,11 +249,10 @@ function App() {
                   key={item.label}
                   type="button"
                   onClick={() => changePage(item.label)}
-                  className={`flex items-center gap-2 rounded-lg px-3 py-3 text-left text-xs transition ${
-                    activePage === item.label
+                  className={`flex items-center gap-2 rounded-lg px-3 py-3 text-left text-xs transition ${activePage === item.label
                       ? 'bg-white/[0.1] text-white'
                       : 'text-neutral-500 hover:bg-white/[0.04] hover:text-white'
-                  }`}
+                    }`}
                 >
                   <item.icon size={15} />
                   {item.label}
@@ -265,18 +262,17 @@ function App() {
           </nav>
         )}
 
-        {/* Compact navigation for medium screens */}
+        {/* Compact navigation */}
         <nav className="flex gap-1 overflow-x-auto border-t border-white/[0.06] px-4 py-2 xl:hidden">
           {navigation.map((item) => (
             <button
               key={item.label}
               type="button"
               onClick={() => changePage(item.label)}
-              className={`shrink-0 rounded-lg px-3 py-2 text-[11px] transition ${
-                activePage === item.label
+              className={`shrink-0 rounded-lg px-3 py-2 text-[11px] transition ${activePage === item.label
                   ? 'bg-white/[0.1] text-white'
                   : 'text-neutral-500 hover:bg-white/[0.04] hover:text-white'
-              }`}
+                }`}
             >
               {item.label}
             </button>
@@ -286,8 +282,6 @@ function App() {
 
       {/* Main content */}
       <main className="relative mx-auto min-h-screen max-w-[1500px] px-5 sm:px-8">
-
-        {/* Workspace content */}
         <div className="relative mx-auto max-w-[1400px] space-y-8 py-10 sm:py-12">
 
           {/* Page heading */}
@@ -309,9 +303,11 @@ function App() {
                     ? 'Explore and manage your connected GitHub repositories.'
                     : activePage === 'Analytics'
                       ? 'Engineering performance, code quality and security insights.'
-                      : activePage === 'Settings'
-                        ? 'Manage your connected account and workspace preferences.'
-                        : 'Intelligent insights for your software engineering workflow.'}
+                      : activePage === 'Repository Health'
+                        ? 'Repository-level quality, security, activity and maintenance insights.'
+                        : activePage === 'Settings'
+                          ? 'Manage your connected account and workspace preferences.'
+                          : 'Intelligent insights for your software engineering workflow.'}
             </p>
           </section>
 
@@ -411,10 +407,7 @@ function App() {
 
                 {repositories.length === 0 ? (
                   <div className="mt-6 rounded-lg border border-dashed border-white/10 py-12 text-center">
-                    <FolderGit2
-                      size={27}
-                      className="mx-auto text-neutral-600"
-                    />
+                    <FolderGit2 size={27} className="mx-auto text-neutral-600" />
                     <p className="mt-3 text-sm text-neutral-300">
                       No repositories synced yet
                     </p>
@@ -434,18 +427,12 @@ function App() {
                       >
                         <div className="flex items-center justify-between gap-3">
                           <div className="flex min-w-0 items-center gap-2">
-                            <FolderGit2
-                              size={16}
-                              className="shrink-0 text-neutral-500 group-hover:text-white"
-                            />
+                            <FolderGit2 size={16} className="shrink-0 text-neutral-500 group-hover:text-white" />
                             <p className="truncate text-sm font-medium text-neutral-200 group-hover:text-white">
                               {repo.name}
                             </p>
                           </div>
-                          <ExternalLink
-                            size={14}
-                            className="shrink-0 text-neutral-600"
-                          />
+                          <ExternalLink size={14} className="shrink-0 text-neutral-600" />
                         </div>
 
                         <p className="mt-3 line-clamp-2 text-xs leading-5 text-neutral-600">
@@ -457,7 +444,6 @@ function App() {
                 )}
               </section>
 
-              {/* Error */}
               {repoError && (
                 <p className="rounded-lg border border-white/10 bg-white/[0.04] p-3 text-sm text-neutral-300">
                   {repoError}
@@ -485,10 +471,7 @@ function App() {
                   disabled={!user || repoLoading}
                   className="flex items-center gap-2 rounded-lg border border-white/10 px-4 py-2.5 text-xs text-neutral-300 transition hover:border-white/25 hover:bg-white/[0.05] disabled:opacity-50"
                 >
-                  <RefreshCw
-                    size={14}
-                    className={repoLoading ? 'animate-spin' : ''}
-                  />
+                  <RefreshCw size={14} className={repoLoading ? 'animate-spin' : ''} />
                   Sync repositories
                 </button>
               </div>
@@ -551,7 +534,6 @@ function App() {
               )}
             </section>
           )}
-
           {/* Pull Requests */}
           {activePage === 'Pull Requests' && (
             <PullRequests repositories={repositories} />
@@ -559,6 +541,11 @@ function App() {
 
           {/* Analytics */}
           {activePage === 'Analytics' && <Analytics />}
+
+          {/* Repository Health */}
+          {activePage === 'Repository Health' && (
+            <RepositoryHealth repositories={repositories} />
+          )}
 
           {/* Code Intelligence */}
           {activePage === 'Code Intelligence' && (
@@ -657,4 +644,5 @@ function App() {
     </div>
   )
 }
+
 export default App

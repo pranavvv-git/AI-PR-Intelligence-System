@@ -9,6 +9,15 @@ export interface IRepository extends Document {
   htmlUrl: string;
   defaultBranch: string;
   isPrivate: boolean;
+
+  githubCreatedAt?: Date;
+  githubPushedAt?: Date;
+  openIssuesCount?: number;
+  archived?: boolean;
+  disabled?: boolean;
+  size?: number;
+  stargazersCount?: number;
+  forksCount?: number;
 }
 
 const repositorySchema = new Schema<IRepository>(
@@ -25,6 +34,15 @@ const repositorySchema = new Schema<IRepository>(
     htmlUrl: { type: String, required: true },
     defaultBranch: { type: String, default: 'main' },
     isPrivate: { type: Boolean, default: false },
+
+    githubCreatedAt: Date,
+    githubPushedAt: Date,
+    openIssuesCount: Number,
+    archived: Boolean,
+    disabled: Boolean,
+    size: Number,
+    stargazersCount: Number,
+    forksCount: Number,
   },
   { timestamps: true }
 );

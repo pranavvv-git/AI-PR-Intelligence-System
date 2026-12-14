@@ -43,6 +43,19 @@ export const syncRepositories = async (
                 htmlUrl: repo.html_url,
                 defaultBranch: repo.default_branch,
                 isPrivate: repo.private,
+
+                githubCreatedAt: repo.created_at
+                  ? new Date(repo.created_at)
+                  : undefined,
+                githubPushedAt: repo.pushed_at
+                  ? new Date(repo.pushed_at)
+                  : undefined,
+                openIssuesCount: repo.open_issues_count ?? 0,
+                archived: repo.archived ?? false,
+                disabled: repo.disabled ?? false,
+                size: repo.size ?? 0,
+                stargazersCount: repo.stargazers_count ?? 0,
+                forksCount: repo.forks_count ?? 0,
               },
             },
             upsert: true,
@@ -54,7 +67,7 @@ export const syncRepositories = async (
     const repositories = await Repository.find({
       userId: user._id,
     }).select(
-      'name fullName description htmlUrl defaultBranch isPrivate'
+      'name fullName description htmlUrl defaultBranch isPrivate githubCreatedAt githubPushedAt openIssuesCount archived disabled size stargazersCount forksCount'
     );
 
     res.status(200).json({
@@ -81,7 +94,7 @@ export const getRepositories = async (
     const repositories = await Repository.find({
       userId: req.session.userId,
     }).select(
-      'name fullName description htmlUrl defaultBranch isPrivate'
+      'name fullName description htmlUrl defaultBranch isPrivate githubCreatedAt githubPushedAt openIssuesCount archived disabled size stargazersCount forksCount'
     );
 
     res.status(200).json({

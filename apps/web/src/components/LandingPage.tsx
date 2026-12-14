@@ -24,6 +24,7 @@ type LandingPageProps = {
   onConnect: () => void
   onSync: () => void
   onExplore: () => void
+  onNavigate?: (page: string) => void
 }
 
 function LandingPage({
@@ -33,6 +34,7 @@ function LandingPage({
   onConnect,
   onSync,
   onExplore,
+  onNavigate,
 }: LandingPageProps) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
 
@@ -43,6 +45,61 @@ function LandingPage({
       onConnect()
     }
   }
+
+  const handleFeatureClick = (page: string) => {
+    setMobileMenuOpen(false)
+
+    if (onNavigate) {
+      onNavigate(page)
+    } else {
+      onExplore()
+    }
+  }
+
+  const features = [
+    {
+      icon: Code2,
+      title: 'AI PR Summary',
+      description:
+        'Understand the purpose and important changes in every pull request.',
+      page: 'Pull Requests',
+    },
+    {
+      icon: ShieldAlert,
+      title: 'Security Intelligence',
+      description:
+        'Surface security findings and make potential risks easier to understand.',
+      page: 'Pull Requests',
+    },
+    {
+      icon: Activity,
+      title: 'Merge Readiness',
+      description:
+        'Review available evidence before deciding whether a change is ready.',
+      page: 'Pull Requests',
+    },
+    {
+      icon: GitBranch,
+      title: 'Repository Health',
+      description:
+        'Track repository quality, activity, and maintenance signals.',
+      page: 'Repository Health',
+    },
+    {
+      icon: ChartNoAxesCombined,
+      title: 'Engineering Analytics',
+      description:
+        'Explore engineering activity and quality trends in one place.',
+      page: 'Analytics',
+    },
+    {
+      icon: LockKeyhole,
+      title: 'Developer-first workflow',
+      description:
+        'Connect GitHub and bring your repositories into one workspace.',
+      page: 'Settings',
+    },
+  ]
 
   return (
     <div className="landing-page min-h-screen overflow-hidden text-slate-900">
@@ -71,9 +128,15 @@ function LandingPage({
           </button>
 
           <div className="hidden items-center gap-8 md:flex">
-            <a href="#features" className="landing-nav-link">Features</a>
-            <a href="#workflow" className="landing-nav-link">How it works</a>
-            <a href="#platform" className="landing-nav-link">Platform</a>
+            <a href="#features" className="landing-nav-link">
+              Features
+            </a>
+            <a href="#workflow" className="landing-nav-link">
+              How it works
+            </a>
+            <a href="#platform" className="landing-nav-link">
+              Platform
+            </a>
           </div>
 
           <div className="hidden items-center gap-3 md:flex">
@@ -87,7 +150,8 @@ function LandingPage({
             <button
               type="button"
               onClick={handleConnect}
-              className="landing-primary-button"
+              disabled={syncing}
+              className="landing-primary-button disabled:opacity-60"
             >
               {connected ? 'Sync GitHub' : 'Connect GitHub'}
               <ArrowUpRight size={15} />
@@ -106,9 +170,15 @@ function LandingPage({
 
         {mobileMenuOpen && (
           <div className="landing-mobile-menu mt-2 flex flex-col gap-4 rounded-2xl p-5 md:hidden">
-            <a href="#features" onClick={() => setMobileMenuOpen(false)}>Features</a>
-            <a href="#workflow" onClick={() => setMobileMenuOpen(false)}>How it works</a>
-            <a href="#platform" onClick={() => setMobileMenuOpen(false)}>Platform</a>
+            <a href="#features" onClick={() => setMobileMenuOpen(false)}>
+              Features
+            </a>
+            <a href="#workflow" onClick={() => setMobileMenuOpen(false)}>
+              How it works
+            </a>
+            <a href="#platform" onClick={() => setMobileMenuOpen(false)}>
+              Platform
+            </a>
             <button
               type="button"
               onClick={onExplore}
@@ -131,7 +201,9 @@ function LandingPage({
 
             <h1 className="max-w-3xl text-5xl font-bold leading-[1.08] tracking-[-0.055em] text-slate-950 sm:text-6xl lg:text-[70px]">
               Understand every
-              <span className="landing-gradient-text block">pull request.</span>
+              <span className="landing-gradient-text block">
+                pull request.
+              </span>
               Build better software.
             </h1>
 
@@ -183,7 +255,10 @@ function LandingPage({
           </div>
 
           {/* Product visual */}
-          <div id="platform" className="relative mx-auto w-full max-w-[590px] lg:ml-auto">
+          <div
+            id="platform"
+            className="relative mx-auto w-full max-w-[590px] lg:ml-auto"
+          >
             <div className="landing-visual-glow" />
 
             <div className="landing-dashboard-card relative z-10 overflow-hidden rounded-[26px] p-4 sm:p-6">
@@ -193,8 +268,12 @@ function LandingPage({
                     <ShieldCheck size={17} />
                   </span>
                   <div>
-                    <p className="text-xs font-bold text-slate-800">PR Intelligence</p>
-                    <p className="text-[10px] text-slate-400">Developer workspace</p>
+                    <p className="text-xs font-bold text-slate-800">
+                      PR Intelligence
+                    </p>
+                    <p className="text-[10px] text-slate-400">
+                      Developer workspace
+                    </p>
                   </div>
                 </div>
                 <span className="rounded-full bg-emerald-50 px-3 py-1.5 text-[10px] font-semibold text-emerald-700">
@@ -203,22 +282,36 @@ function LandingPage({
               </div>
 
               <div className="py-5">
-                <p className="text-xs font-semibold text-slate-500">Repository overview</p>
+                <p className="text-xs font-semibold text-slate-500">
+                  Repository overview
+                </p>
                 <div className="mt-3 grid grid-cols-3 gap-3">
                   <div className="landing-metric">
                     <GitBranch size={17} className="text-blue-600" />
-                    <p className="mt-3 text-xl font-bold text-slate-900">{repositoryCount}</p>
-                    <p className="mt-1 text-[10px] text-slate-500">Repositories</p>
+                    <p className="mt-3 text-xl font-bold text-slate-900">
+                      {repositoryCount}
+                    </p>
+                    <p className="mt-1 text-[10px] text-slate-500">
+                      Repositories
+                    </p>
                   </div>
                   <div className="landing-metric">
                     <GitPullRequest size={17} className="text-indigo-600" />
-                    <p className="mt-3 text-xl font-bold text-slate-900">PRs</p>
-                    <p className="mt-1 text-[10px] text-slate-500">Analysis</p>
+                    <p className="mt-3 text-xl font-bold text-slate-900">
+                      PRs
+                    </p>
+                    <p className="mt-1 text-[10px] text-slate-500">
+                      Analysis
+                    </p>
                   </div>
                   <div className="landing-metric">
                     <ShieldAlert size={17} className="text-emerald-600" />
-                    <p className="mt-3 text-xl font-bold text-slate-900">AI</p>
-                    <p className="mt-1 text-[10px] text-slate-500">Insights</p>
+                    <p className="mt-3 text-xl font-bold text-slate-900">
+                      AI
+                    </p>
+                    <p className="mt-1 text-[10px] text-slate-500">
+                      Insights
+                    </p>
                   </div>
                 </div>
               </div>
@@ -226,8 +319,12 @@ function LandingPage({
               <div className="rounded-2xl border border-blue-100 bg-white p-4">
                 <div className="flex items-center justify-between">
                   <div>
-                    <p className="text-xs font-bold text-slate-800">Intelligence modules</p>
-                    <p className="mt-1 text-[10px] text-slate-400">Your code quality toolkit</p>
+                    <p className="text-xs font-bold text-slate-800">
+                      Intelligence modules
+                    </p>
+                    <p className="mt-1 text-[10px] text-slate-400">
+                      Your code quality toolkit
+                    </p>
                   </div>
                   <Sparkles size={17} className="text-blue-500" />
                 </div>
@@ -240,6 +337,7 @@ function LandingPage({
                       subtitle: 'Understand code changes',
                       color: 'text-blue-600',
                       bg: 'bg-blue-50',
+                      page: 'Pull Requests',
                     },
                     {
                       icon: ShieldAlert,
@@ -247,6 +345,7 @@ function LandingPage({
                       subtitle: 'Identify potential risks',
                       color: 'text-violet-600',
                       bg: 'bg-violet-50',
+                      page: 'Pull Requests',
                     },
                     {
                       icon: Activity,
@@ -254,27 +353,41 @@ function LandingPage({
                       subtitle: 'Evaluate release confidence',
                       color: 'text-emerald-600',
                       bg: 'bg-emerald-50',
+                      page: 'Pull Requests',
                     },
                   ].map((item) => (
-                    <div
+                    <button
                       key={item.title}
-                      className="flex items-center gap-3 rounded-xl border border-slate-100 p-3"
+                      type="button"
+                      onClick={() => handleFeatureClick(item.page)}
+                      className="flex w-full items-center gap-3 rounded-xl border border-slate-100 p-3 text-left transition hover:border-blue-200 hover:bg-blue-50/50"
                     >
-                      <span className={`flex h-9 w-9 items-center justify-center rounded-xl ${item.bg} ${item.color}`}>
+                      <span
+                        className={`flex h-9 w-9 items-center justify-center rounded-xl ${item.bg} ${item.color}`}
+                      >
                         <item.icon size={18} />
                       </span>
-                      <div>
-                        <p className="text-xs font-semibold text-slate-800">{item.title}</p>
-                        <p className="mt-1 text-[10px] text-slate-400">{item.subtitle}</p>
-                      </div>
-                      <CheckCircle2 size={16} className="ml-auto text-emerald-500" />
-                    </div>
+                      <span>
+                        <span className="block text-xs font-semibold text-slate-800">
+                          {item.title}
+                        </span>
+                        <span className="mt-1 block text-[10px] text-slate-400">
+                          {item.subtitle}
+                        </span>
+                      </span>
+                      <ArrowUpRight
+                        size={15}
+                        className="ml-auto text-slate-400"
+                      />
+                    </button>
                   ))}
                 </div>
               </div>
 
               <div className="mt-4 flex items-center justify-between rounded-xl bg-blue-50/80 px-4 py-3">
-                <span className="text-[11px] font-semibold text-blue-900">Connected developer platform</span>
+                <span className="text-[11px] font-semibold text-blue-900">
+                  Connected developer platform
+                </span>
                 <span className="flex items-center gap-1.5 text-[10px] font-semibold text-blue-700">
                   <span className="h-2 w-2 rounded-full bg-emerald-500" />
                   {connected ? 'GitHub connected' : 'Ready to connect'}
@@ -287,8 +400,12 @@ function LandingPage({
                 <ShieldCheck size={19} />
               </span>
               <span>
-                <span className="block text-xs font-bold text-slate-800">Security insights</span>
-                <span className="mt-1 block text-[10px] text-slate-500">Risk-aware development</span>
+                <span className="block text-xs font-bold text-slate-800">
+                  Security insights
+                </span>
+                <span className="mt-1 block text-[10px] text-slate-500">
+                  Risk-aware development
+                </span>
               </span>
             </div>
 
@@ -297,29 +414,54 @@ function LandingPage({
                 <Zap size={19} />
               </span>
               <span>
-                <span className="block text-xs font-bold text-slate-800">AI-powered review</span>
-                <span className="mt-1 block text-[10px] text-slate-500">Smarter code understanding</span>
+                <span className="block text-xs font-bold text-slate-800">
+                  AI-powered review
+                </span>
+                <span className="mt-1 block text-[10px] text-slate-500">
+                  Smarter code understanding
+                </span>
               </span>
             </div>
           </div>
         </section>
 
         {/* Feature strip */}
-        <section id="features" className="relative border-y border-blue-100/80 bg-white/45 py-8">
+        <section
+          id="features"
+          className="relative border-y border-blue-100/80 bg-white/45 py-8"
+        >
           <div className="mx-auto grid max-w-7xl grid-cols-2 gap-6 px-5 sm:px-8 md:grid-cols-4">
             {[
-              { icon: Code2, label: 'AI Code Review' },
-              { icon: ShieldAlert, label: 'Security Analysis' },
-              { icon: GitPullRequest, label: 'PR Risk Intelligence' },
-              { icon: ChartNoAxesCombined, label: 'Engineering Analytics' },
+              {
+                icon: Code2,
+                label: 'AI Code Review',
+                page: 'Pull Requests',
+              },
+              {
+                icon: ShieldAlert,
+                label: 'Security Analysis',
+                page: 'Pull Requests',
+              },
+              {
+                icon: GitPullRequest,
+                label: 'PR Risk Intelligence',
+                page: 'Pull Requests',
+              },
+              {
+                icon: ChartNoAxesCombined,
+                label: 'Engineering Analytics',
+                page: 'Analytics',
+              },
             ].map((feature) => (
-              <div
+              <button
                 key={feature.label}
-                className="flex items-center justify-center gap-3 text-sm font-semibold text-slate-600"
+                type="button"
+                onClick={() => handleFeatureClick(feature.page)}
+                className="flex items-center justify-center gap-3 rounded-lg py-2 text-sm font-semibold text-slate-600 transition hover:bg-blue-50 hover:text-blue-700"
               >
                 <feature.icon size={19} className="shrink-0 text-blue-600" />
                 {feature.label}
-              </div>
+              </button>
             ))}
           </div>
         </section>
@@ -334,56 +476,48 @@ function LandingPage({
               Everything your code review needs.
             </h2>
             <p className="mt-5 text-sm leading-7 text-slate-600 sm:text-base">
-              Bring code understanding, security awareness, and release confidence into one connected workflow.
+              Bring code understanding, security awareness, and release
+              confidence into one connected workflow.
             </p>
           </div>
 
           <div className="mt-14 grid gap-5 md:grid-cols-2 lg:grid-cols-3">
-            {[
-              {
-                icon: Code2,
-                title: 'AI PR Summary',
-                description: 'Understand the purpose and important changes in every pull request.',
-              },
-              {
-                icon: ShieldAlert,
-                title: 'Security Intelligence',
-                description: 'Surface security findings and make potential risks easier to understand.',
-              },
-              {
-                icon: Activity,
-                title: 'Merge Readiness',
-                description: 'Review available evidence before deciding whether a change is ready.',
-              },
-              {
-                icon: GitBranch,
-                title: 'Repository Health',
-                description: 'Track repository quality, activity, and maintenance signals.',
-              },
-              {
-                icon: ChartNoAxesCombined,
-                title: 'Engineering Analytics',
-                description: 'Explore engineering activity and quality trends in one place.',
-              },
-              {
-                icon: LockKeyhole,
-                title: 'Developer-first workflow',
-                description: 'Connect GitHub and bring your repositories into one workspace.',
-              },
-            ].map((feature) => (
-              <article key={feature.title} className="landing-feature-card">
-                <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-blue-50 text-blue-600">
+            {features.map((feature) => (
+              <button
+                key={feature.title}
+                type="button"
+                onClick={() => handleFeatureClick(feature.page)}
+                className="landing-feature-card group w-full cursor-pointer text-left transition duration-300 hover:-translate-y-1 hover:border-blue-200 hover:shadow-xl hover:shadow-blue-900/5 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-4"
+              >
+                <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-blue-50 text-blue-600 transition group-hover:bg-blue-600 group-hover:text-white">
                   <feature.icon size={22} />
                 </span>
-                <h3 className="mt-6 text-base font-bold text-slate-900">{feature.title}</h3>
-                <p className="mt-3 text-sm leading-7 text-slate-600">{feature.description}</p>
-              </article>
+
+                <h3 className="mt-6 text-base font-bold text-slate-900">
+                  {feature.title}
+                </h3>
+
+                <p className="mt-3 text-sm leading-7 text-slate-600">
+                  {feature.description}
+                </p>
+
+                <span className="mt-5 inline-flex items-center gap-2 text-xs font-semibold text-blue-600">
+                  Explore feature
+                  <ArrowRight
+                    size={15}
+                    className="transition-transform group-hover:translate-x-1"
+                  />
+                </span>
+              </button>
             ))}
           </div>
         </section>
 
         {/* Workflow */}
-        <section id="workflow" className="border-y border-blue-100 bg-white/55 py-24">
+        <section
+          id="workflow"
+          className="border-y border-blue-100 bg-white/55 py-24"
+        >
           <div className="mx-auto max-w-7xl px-5 sm:px-8">
             <div className="max-w-2xl">
               <span className="text-xs font-bold uppercase tracking-[0.2em] text-blue-600">
@@ -399,23 +533,35 @@ function LandingPage({
                 {
                   number: '01',
                   title: 'Connect GitHub',
-                  description: 'Authorize your GitHub account and sync your repositories.',
+                  description:
+                    'Authorize your GitHub account and sync your repositories.',
                 },
                 {
                   number: '02',
                   title: 'Explore changes',
-                  description: 'Open pull requests and inspect code changes in your workspace.',
+                  description:
+                    'Open pull requests and inspect code changes in your workspace.',
                 },
                 {
                   number: '03',
                   title: 'Make informed decisions',
-                  description: 'Use review findings and risk insights to guide your workflow.',
+                  description:
+                    'Use review findings and risk insights to guide your workflow.',
                 },
               ].map((step) => (
-                <div key={step.number} className="border-t-2 border-blue-200 pt-6">
-                  <p className="text-sm font-bold text-blue-600">{step.number}</p>
-                  <h3 className="mt-5 text-lg font-bold text-slate-900">{step.title}</h3>
-                  <p className="mt-3 text-sm leading-7 text-slate-600">{step.description}</p>
+                <div
+                  key={step.number}
+                  className="border-t-2 border-blue-200 pt-6"
+                >
+                  <p className="text-sm font-bold text-blue-600">
+                    {step.number}
+                  </p>
+                  <h3 className="mt-5 text-lg font-bold text-slate-900">
+                    {step.title}
+                  </h3>
+                  <p className="mt-3 text-sm leading-7 text-slate-600">
+                    {step.description}
+                  </p>
                 </div>
               ))}
             </div>
@@ -426,7 +572,8 @@ function LandingPage({
                 Bring intelligence to your workflow.
               </h2>
               <p className="mx-auto mt-4 max-w-xl text-sm leading-7 text-blue-100">
-                Connect your GitHub repositories and explore a smarter way to understand software changes.
+                Connect your GitHub repositories and explore a smarter way to
+                understand software changes.
               </p>
               <button
                 type="button"

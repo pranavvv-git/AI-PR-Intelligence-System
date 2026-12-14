@@ -6,6 +6,7 @@ import connectDB from './config/db.js';
 import session from 'express-session';
 import MongoStore from 'connect-mongo';
 
+import repositoryHealthRoutes from './routes/repositoryHealth.routes.js';
 import authRoutes from './routes/auth.routes.js';
 import repositoryRoutes from './routes/repository.routes.js';
 import pullRequestRoutes from './routes/pullRequest.routes.js';
@@ -51,6 +52,7 @@ const startServer = async () => {
       ttl: 10 * 60,
     });
 
+    // Session middleware must run before protected routes.
     app.use(
       session({
         name: 'ai_pr_session',
@@ -68,6 +70,8 @@ const startServer = async () => {
       })
     );
 
+    // API routes
+    app.use('/api/repository-health', repositoryHealthRoutes);
     app.use('/api/auth', authRoutes);
     app.use('/api/repositories', repositoryRoutes);
     app.use('/api/pull-requests', pullRequestRoutes);
@@ -82,7 +86,9 @@ const startServer = async () => {
 
     app.listen(PORT, () => {
       console.log(`Server running on port ${PORT}`);
-      console.log(`Environment: ${isProduction ? 'production' : 'development'}`);
+      console.log(
+        `Environment: ${isProduction ? 'production' : 'development'}`
+      );
     });
   } catch (error) {
     console.error('Server startup failed:', error);

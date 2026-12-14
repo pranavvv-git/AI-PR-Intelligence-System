@@ -24,6 +24,16 @@ interface ReviewFinding {
   source?: 'ai' | 'rule-based'
 }
 
+interface ReviewCoverage {
+  status: 'complete' | 'partial'
+  isComplete: boolean
+  totalFiles: number
+  reviewedFiles: number
+  skippedFiles: string[]
+  totalChunks: number
+  reviewedChunks: number
+}
+
 interface ReviewHistoryItem {
   _id: string
   pullRequestId: string
@@ -33,6 +43,7 @@ interface ReviewHistoryItem {
   qualityScore?: number
   findings: ReviewFinding[]
   reviewedAt: string
+  reviewCoverage?: ReviewCoverage
 }
 
 interface ReviewHistoryResponse {
@@ -300,6 +311,11 @@ export default function ReviewHistory({
             {history.map((item) => {
               const isExpanded = expandedId === item._id
               const isAI = item.reviewType === 'ai'
+              const coverage = item.reviewCoverage
+
+              const hasCompleteCoverage =
+                coverage?.isComplete === true &&
+                coverage.status === 'complete'
 
               return (
                 <article
@@ -325,7 +341,7 @@ export default function ReviewHistory({
                           <Clock size={12} />
                           <span>{formatDate(item.reviewedAt)}</span>
 
-                          <span className="text-neutral-700">ΓÇó</span>
+                          <span className="text-neutral-700">•</span>
 
                           <span>
                             {item.findings?.length || 0} findings
@@ -346,6 +362,106 @@ export default function ReviewHistory({
                   <p className="mt-4 text-sm leading-7 text-neutral-400">
                     {item.summary}
                   </p>
+
+                  {/* AI Review Coverage */}
+                  {isAI && (
+                    <div className="mt-4 rounded-xl border border-white/[0.08] bg-black/30 p-4">
+                      <div className="flex flex-wrap items-center justify-between gap-3">
+                        <h5 className="text-xs font-semibold uppercase tracking-wider text-neutral-300">
+                          Review Coverage
+                        </h5>
+
+                        {coverage ? (
+                          <span
+                            className={`rounded-full border px-2.5 py-1 text-[10px] font-semibold ${
+                              hasCompleteCoverage
+                                ? 'border-white/20 bg-white/[0.07] text-white'
+                                : 'border-amber-500/20 bg-amber-500/[0.07] text-amber-300'
+                            }`}
+                          >
+                            {hasCompleteCoverage
+                              ? 'Full review coverage'
+                              : 'Partial coverage'}
+                          </span>
+                        ) : (
+                          <span className="rounded-full border border-white/10 bg-white/[0.04] px-2.5 py-1 text-[10px] font-medium text-neutral-400">
+                            Coverage unavailable
+                          </span>
+                        )}
+                      </div>
+
+                      {coverage ? (
+                        <>
+                          <div className="mt-4 grid grid-cols-2 gap-3">
+                            <div className="rounded-lg border border-white/[0.07] bg-white/[0.03] p-3">
+                              <p className="text-xs text-neutral-500">
+                                Files reviewed
+                              </p>
+
+                              <p className="mt-2 text-lg font-semibold text-white">
+                                {coverage.reviewedFiles}
+                                <span className="ml-1 text-sm font-normal text-neutral-500">
+                                  / {coverage.totalFiles}
+                                </span>
+                              </p>
+                            </div>
+
+                            <div className="rounded-lg border border-white/[0.07] bg-white/[0.03] p-3">
+                              <p className="text-xs text-neutral-500">
+                                Chunks reviewed
+                              </p>
+
+                              <p className="mt-2 text-lg font-semibold text-white">
+                                {coverage.reviewedChunks}
+                                <span className="ml-1 text-sm font-normal text-neutral-500">
+                                  / {coverage.totalChunks}
+                                </span>
+                              </p>
+                            </div>
+                          </div>
+
+                          {!hasCompleteCoverage && (
+                            <div className="mt-4 flex items-start gap-2 rounded-lg border border-amber-500/20 bg-amber-500/[0.06] p-3">
+                              <AlertCircle
+                                size={15}
+                                className="mt-0.5 shrink-0 text-amber-300"
+                              />
+
+                              <p className="text-xs leading-5 text-amber-200">
+                                Incomplete AI review — merge confidence
+                                cannot be confirmed until full review
+                                coverage is achieved.
+                              </p>
+                            </div>
+                          )}
+
+                          {coverage.skippedFiles?.length > 0 && (
+                            <div className="mt-4 border-t border-white/[0.07] pt-3">
+                              <p className="text-xs font-medium text-neutral-400">
+                                Skipped files ({coverage.skippedFiles.length})
+                              </p>
+
+                              <div className="mt-2 space-y-1.5">
+                                {coverage.skippedFiles.map((file, index) => (
+                                  <p
+                                    key={`${item._id}-skipped-${index}`}
+                                    className="break-all text-xs text-neutral-500"
+                                  >
+                                    {file}
+                                  </p>
+                                ))}
+                              </div>
+                            </div>
+                          )}
+                        </>
+                      ) : (
+                        <p className="mt-3 text-xs leading-5 text-neutral-500">
+                          Coverage data unavailable for this historical
+                          review. Its review completeness cannot be verified.
+                        </p>
+                      )}
+                    </div>
+                  )}
 
                   <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-white/[0.07] pt-4">
                     <div className="flex flex-wrap items-center gap-4">

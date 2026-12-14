@@ -3,10 +3,21 @@ import assert from 'node:assert/strict';
 
 import { calculatePRRisk } from './prRisk.service.js';
 
+const completeCoverage = {
+  status: 'complete' as const,
+  isComplete: true,
+  totalFiles: 13,
+  reviewedFiles: 13,
+  skippedFiles: [] as string[],
+  totalChunks: 20,
+  reviewedChunks: 20,
+};
+
 const cleanAIReview = {
   riskLevel: 'low' as const,
   qualityScore: 95,
   findings: [],
+  reviewCoverage: completeCoverage,
 };
 
 const cleanSecurityReview = {
@@ -16,11 +27,12 @@ const cleanSecurityReview = {
 
 test('returns insufficient data when no reviews exist', () => {
   const result = calculatePRRisk({});
+
   assert.equal(result.riskLevel, 'insufficient_data');
   assert.equal(result.recommendation, 'Needs Review');
 });
 
-test('recommends safe merge when both reviews are clean', () => {
+test('recommends safe merge when both reviews are clean and AI coverage is complete', () => {
   const result = calculatePRRisk({
     aiReview: cleanAIReview,
     securityReview: cleanSecurityReview,
@@ -31,12 +43,41 @@ test('recommends safe merge when both reviews are clean', () => {
   assert.equal(result.recommendation, 'Safe to Merge');
 });
 
+test('does not recommend safe merge when AI review coverage is partial', () => {
+  const result = calculatePRRisk({
+    aiReview: {
+      ...cleanAIReview,
+      reviewCoverage: {
+        ...completeCoverage,
+        status: 'partial',
+        isComplete: false,
+        reviewedFiles: 8,
+        skippedFiles: ['src/large-file.ts'],
+      },
+    },
+    securityReview: cleanSecurityReview,
+  });
+
+  assert.equal(result.recommendation, 'Needs Review');
+});
+
+test('does not recommend safe merge when AI review coverage is missing', () => {
+  const { reviewCoverage, ...legacyAIReview } = cleanAIReview;
+
+  const result = calculatePRRisk({
+    aiReview: legacyAIReview,
+    securityReview: cleanSecurityReview,
+  });
+
+  assert.equal(result.recommendation, 'Needs Review');
+});
+
 test('increases score for medium severity findings', () => {
   const result = calculatePRRisk({
     aiReview: {
       ...cleanAIReview,
       findings: [{
-        severity: 'medium' as const,
+        severity: 'medium',
         title: 'Performance issue',
         category: 'performance',
         file: 'src/app.ts',
@@ -56,7 +97,7 @@ test('classifies critical security findings as high risk', () => {
     securityReview: {
       riskLevel: 'critical',
       findings: [{
-        severity: 'critical' as const,
+        severity: 'critical',
         title: 'Critical security issue',
         category: 'authentication',
         file: 'src/auth.ts',

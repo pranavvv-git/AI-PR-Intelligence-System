@@ -6,6 +6,17 @@ export interface IReviewHistory extends Document {
   summary: string;
   riskLevel: 'low' | 'medium' | 'high' | 'critical';
   qualityScore?: number;
+
+  reviewCoverage?: {
+    status: 'complete' | 'partial';
+    isComplete: boolean;
+    totalFiles: number;
+    reviewedFiles: number;
+    skippedFiles: string[];
+    totalChunks: number;
+    reviewedChunks: number;
+  };
+
   findings: {
     severity: 'critical' | 'high' | 'medium' | 'low';
     category: string;
@@ -45,6 +56,18 @@ const reviewHistorySchema = new Schema<IReviewHistory>(
       type: Number,
       min: 0,
       max: 100,
+    },
+    reviewCoverage: {
+      status: {
+        type: String,
+        enum: ['complete', 'partial'],
+      },
+      isComplete: Boolean,
+      totalFiles: Number,
+      reviewedFiles: Number,
+      skippedFiles: [String],
+      totalChunks: Number,
+      reviewedChunks: Number,
     },
     findings: [
       {

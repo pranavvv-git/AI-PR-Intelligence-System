@@ -495,6 +495,7 @@ export const runPullRequestReview = async (
       summary: review.summary,
       qualityScore: review.qualityScore,
       riskLevel: review.riskLevel,
+      reviewCoverage: review.reviewCoverage,
       findings: review.findings,
       reviewedAt,
     });
@@ -742,6 +743,17 @@ export const getPullRequestRisk = async (
               file: finding.file ?? 'Unknown file',
               description: finding.description,
             })),
+            reviewCoverage: pullRequest.aiReview.reviewCoverage
+              ? {
+                  status: pullRequest.aiReview.reviewCoverage.status,
+                  isComplete: pullRequest.aiReview.reviewCoverage.isComplete,
+                  totalFiles: pullRequest.aiReview.reviewCoverage.totalFiles,
+                  reviewedFiles: pullRequest.aiReview.reviewCoverage.reviewedFiles,
+                  skippedFiles: pullRequest.aiReview.reviewCoverage.skippedFiles,
+                  totalChunks: pullRequest.aiReview.reviewCoverage.totalChunks,
+                  reviewedChunks: pullRequest.aiReview.reviewCoverage.reviewedChunks,
+                }
+              : undefined,
           }
         : undefined,
 
@@ -828,6 +840,17 @@ export const getPullRequestReadiness = async (
               severity: finding.severity,
               title: finding.title,
             })),
+            reviewCoverage: pullRequest.aiReview.reviewCoverage
+              ? {
+                  status: pullRequest.aiReview.reviewCoverage.status,
+                  isComplete: pullRequest.aiReview.reviewCoverage.isComplete,
+                  totalFiles: pullRequest.aiReview.reviewCoverage.totalFiles,
+                  reviewedFiles: pullRequest.aiReview.reviewCoverage.reviewedFiles,
+                  skippedFiles: pullRequest.aiReview.reviewCoverage.skippedFiles,
+                  totalChunks: pullRequest.aiReview.reviewCoverage.totalChunks,
+                  reviewedChunks: pullRequest.aiReview.reviewCoverage.reviewedChunks,
+                }
+              : undefined,
           }
         : undefined,
 

@@ -9,10 +9,21 @@ interface ReviewFinding {
   description: string;
 }
 
+interface ReviewCoverageInput {
+  status: 'complete' | 'partial';
+  isComplete: boolean;
+  totalFiles: number;
+  reviewedFiles: number;
+  skippedFiles: string[];
+  totalChunks: number;
+  reviewedChunks: number;
+}
+
 interface AIReviewInput {
   riskLevel: RiskLevel;
   findings: ReviewFinding[];
   qualityScore: number;
+  reviewCoverage?: ReviewCoverageInput;
 }
 
 interface SecurityReviewInput {
@@ -66,6 +77,10 @@ export const calculatePRRisk = ({
     ai: Boolean(aiReview),
     security: Boolean(securityReview),
   };
+
+  const isAIReviewComplete =
+    Boolean(aiReview?.reviewCoverage?.isComplete) &&
+    aiReview?.reviewCoverage?.status === 'complete';
 
   const reasons: string[] = [];
 
@@ -132,6 +147,12 @@ export const calculatePRRisk = ({
     );
   }
 
+  if (aiReview && !isAIReviewComplete) {
+    reasons.push(
+      'AI review is incomplete. Full review coverage is required for merge confidence.'
+    );
+  }
+
   if (!aiReview && !securityReview) {
     return {
       riskScore: 0,
@@ -153,7 +174,10 @@ export const calculatePRRisk = ({
     hasCriticalFinding ||
     highSecurityFinding
       ? 'High Risk'
-      : !aiReview || !securityReview || hasAnyFinding
+      : !aiReview ||
+          !isAIReviewComplete ||
+          !securityReview ||
+          hasAnyFinding
         ? 'Needs Review'
         : 'Safe to Merge';
 

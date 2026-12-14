@@ -1,4 +1,3 @@
-
 export type ReadinessStatus =
   | 'ready'
   | 'needs_attention'
@@ -8,12 +7,23 @@ export type ReadinessStatus =
 
 type Severity = 'critical' | 'high' | 'medium' | 'low';
 
+interface ReviewCoverageInput {
+  status: 'complete' | 'partial';
+  isComplete: boolean;
+  totalFiles: number;
+  reviewedFiles: number;
+  skippedFiles: string[];
+  totalChunks: number;
+  reviewedChunks: number;
+}
+
 interface ReviewInput {
   riskLevel: 'low' | 'medium' | 'high' | 'critical';
   findings: {
     severity: Severity;
     title: string;
   }[];
+  reviewCoverage?: ReviewCoverageInput;
 }
 
 interface GitHubContextInput {
@@ -72,6 +82,7 @@ export const calculateMergeReadiness = (
   input: MergeReadinessInput
 ): MergeReadinessResult => {
   const evaluatedAt = input.now ?? new Date();
+
   const maxAgeHours =
     input.maxContextAgeHours ?? DEFAULT_MAX_CONTEXT_AGE_HOURS;
 
@@ -109,6 +120,7 @@ export const calculateMergeReadiness = (
 
   if (input.state !== 'open') {
     blockers.push('Pull request is not open.');
+
     addCheck(
       'pr_state',
       'Pull request state',
@@ -134,19 +146,39 @@ export const calculateMergeReadiness = (
     missingEvidence.push('Security analysis is unavailable.');
   }
 
-  if (input.aiReview && input.securityReview) {
+  const isAIReviewComplete =
+    Boolean(input.aiReview?.reviewCoverage?.isComplete) &&
+    input.aiReview?.reviewCoverage?.status === 'complete';
+
+  if (input.aiReview && !isAIReviewComplete) {
+    missingEvidence.push(
+      'AI code review is incomplete. Complete review coverage is required.'
+    );
+
+    warnings.push(
+      'AI review coverage is incomplete. Merge readiness cannot be confirmed.'
+    );
+  }
+
+  if (
+    input.aiReview &&
+    input.securityReview &&
+    isAIReviewComplete
+  ) {
     addCheck(
       'analysis',
       'Code and security analysis',
       'passed',
-      'Both analyses are available.'
+      'Both analyses are available and AI review coverage is complete.'
     );
   } else {
     addCheck(
       'analysis',
       'Code and security analysis',
       'unknown',
-      'One or more analyses are missing.'
+      !input.aiReview || !input.securityReview
+        ? 'One or more analyses are missing.'
+        : 'AI review coverage is incomplete.'
     );
   }
 

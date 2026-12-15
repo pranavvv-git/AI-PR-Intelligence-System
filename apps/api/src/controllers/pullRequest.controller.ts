@@ -89,8 +89,6 @@ export const syncPullRequests = async (
         githubMergedAt: pr.merged_at,
       };
 
-      let contextAvailable = false;
-
       if (pr.head?.sha) {
         const [filesResult, reviewsResult, checksResult] =
           await Promise.allSettled([
@@ -114,7 +112,7 @@ export const syncPullRequests = async (
           for (const review of reviews) {
             const login = review.user?.login;
 
-            if (!login || review.state === 'DISMISSED') {
+            if (!login) {
               continue;
             }
 
@@ -133,7 +131,9 @@ export const syncPullRequests = async (
             }
           }
 
-          const reviewStates = Array.from(latestReviews.values());
+          const reviewStates = Array.from(latestReviews.values()).filter(
+            (review) => review.state !== 'DISMISSED'
+          );
 
           const approvedCount = reviewStates.filter(
             (review) => review.state === 'APPROVED'
@@ -241,31 +241,24 @@ export const syncPullRequests = async (
             },
             syncedAt: new Date(),
           };
-
-          contextAvailable = true;
         } else {
           console.warn(
-            `GitHub context could not be fully fetched for PR #${pr.number}`
+            `GitHub context fetch was incomplete for PR #${pr.number}. ` +
+            'Existing context will be preserved.'
           );
         }
       }
 
-      const updateOperation: Record<string, any> = {
-        $set: update,
-      };
-
-      if (!contextAvailable) {
-        updateOperation.$unset = {
-          githubContext: 1,
-        };
-      }
-
+      // Do not unset githubContext when a refresh fails.
+      // Existing context is preserved; new PRs remain without context.
       await PullRequest.updateOne(
         {
           repositoryId: repository._id,
           githubPrId: pr.id,
         },
-        updateOperation,
+        {
+          $set: update,
+        },
         { upsert: true }
       );
     }

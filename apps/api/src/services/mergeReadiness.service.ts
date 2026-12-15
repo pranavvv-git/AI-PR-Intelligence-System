@@ -6,6 +6,7 @@ export type ReadinessStatus =
   | 'already_merged';
 
 type Severity = 'critical' | 'high' | 'medium' | 'low';
+type RiskLevel = 'low' | 'medium' | 'high' | 'critical';
 
 interface ReviewCoverageInput {
   status: 'complete' | 'partial';
@@ -18,7 +19,7 @@ interface ReviewCoverageInput {
 }
 
 interface ReviewInput {
-  riskLevel: 'low' | 'medium' | 'high' | 'critical';
+  riskLevel: RiskLevel;
   findings: {
     severity: Severity;
     title: string;
@@ -78,6 +79,92 @@ export interface MergeReadinessResult {
 
 const DEFAULT_MAX_CONTEXT_AGE_HOURS = 24;
 
+const VALID_CI_STATUSES = [
+  'success',
+  'failure',
+  'pending',
+  'unknown',
+] as const;
+
+const isValidCount = (value: number): boolean =>
+  Number.isInteger(value) && value >= 0;
+
+const hasValidReviewCounts = (
+  context: GitHubContextInput
+): boolean => {
+  const reviews = context.reviewStatus;
+
+  const counts = [
+    reviews.totalCount,
+    reviews.approvedCount,
+    reviews.changesRequestedCount,
+    reviews.pendingCount,
+    reviews.commentCount,
+  ];
+
+  return (
+    counts.every(isValidCount) &&
+    reviews.approvedCount + reviews.changesRequestedCount <=
+      reviews.totalCount
+  );
+};
+
+const hasValidCICounts = (
+  context: GitHubContextInput
+): boolean => {
+  const checks = context.checksStatus;
+
+  const counts = [
+    checks.totalCount,
+    checks.passedCount,
+    checks.failedCount,
+    checks.pendingCount,
+  ];
+
+  if (
+    !VALID_CI_STATUSES.includes(checks.status) ||
+    !counts.every(isValidCount) ||
+    checks.passedCount +
+      checks.failedCount +
+      checks.pendingCount >
+      checks.totalCount
+  ) {
+    return false;
+  }
+
+  if (
+    checks.status === 'success' &&
+    (checks.totalCount === 0 ||
+      checks.failedCount > 0 ||
+      checks.pendingCount > 0)
+  ) {
+    return false;
+  }
+
+  if (
+    checks.status === 'failure' &&
+    checks.failedCount === 0
+  ) {
+    return false;
+  }
+
+  if (
+    checks.status === 'pending' &&
+    checks.pendingCount === 0
+  ) {
+    return false;
+  }
+
+  return true;
+};
+
+const hasValidMergeability = (
+  context: GitHubContextInput
+): boolean =>
+  ['mergeable', 'conflicting', 'unknown'].includes(
+    context.mergeability.state
+  );
+
 export const calculateMergeReadiness = (
   input: MergeReadinessInput
 ): MergeReadinessResult => {
@@ -96,7 +183,21 @@ export const calculateMergeReadiness = (
     label: string,
     status: ReadinessCheck['status'],
     detail: string
-  ) => checks.push({ id, label, status, detail });
+  ) => {
+    checks.push({ id, label, status, detail });
+  };
+
+  const addBlocker = (message: string) => {
+    if (!blockers.includes(message)) {
+      blockers.push(message);
+    }
+  };
+
+  const addMissingEvidence = (message: string) => {
+    if (!missingEvidence.includes(message)) {
+      missingEvidence.push(message);
+    }
+  };
 
   if (input.merged) {
     addCheck(
@@ -119,7 +220,7 @@ export const calculateMergeReadiness = (
   }
 
   if (input.state !== 'open') {
-    blockers.push('Pull request is not open.');
+    addBlocker('Pull request is not open.');
 
     addCheck(
       'pr_state',
@@ -136,14 +237,17 @@ export const calculateMergeReadiness = (
     );
   }
 
-  const reviews = [input.aiReview, input.securityReview];
+  const reviews = [
+    { name: 'AI review', review: input.aiReview },
+    { name: 'Security review', review: input.securityReview },
+  ];
 
   if (!input.aiReview) {
-    missingEvidence.push('AI code review is unavailable.');
+    addMissingEvidence('AI code review is unavailable.');
   }
 
   if (!input.securityReview) {
-    missingEvidence.push('Security analysis is unavailable.');
+    addMissingEvidence('Security analysis is unavailable.');
   }
 
   const isAIReviewComplete =
@@ -151,7 +255,7 @@ export const calculateMergeReadiness = (
     input.aiReview?.reviewCoverage?.status === 'complete';
 
   if (input.aiReview && !isAIReviewComplete) {
-    missingEvidence.push(
+    addMissingEvidence(
       'AI code review is incomplete. Complete review coverage is required.'
     );
 
@@ -182,20 +286,33 @@ export const calculateMergeReadiness = (
     );
   }
 
-  for (const review of reviews) {
+  // Aggregate AI risk is trusted only when AI review coverage is complete.
+  // Security review aggregate risk remains independently actionable.
+  // Actual high/critical findings always remain blockers.
+  for (const { name, review } of reviews) {
     if (!review) continue;
+
+    const canTrustAggregateRisk =
+      name === 'Security review' || isAIReviewComplete;
+
+    if (
+      canTrustAggregateRisk &&
+      (review.riskLevel === 'critical' ||
+        review.riskLevel === 'high')
+    ) {
+      addBlocker(
+        `${name} reports ${review.riskLevel.toUpperCase()} risk.`
+      );
+    }
 
     for (const finding of review.findings) {
       if (
         finding.severity === 'critical' ||
         finding.severity === 'high'
       ) {
-        const message =
-          `${finding.severity.toUpperCase()} finding: ${finding.title}`;
-
-        if (!blockers.includes(message)) {
-          blockers.push(message);
-        }
+        addBlocker(
+          `${finding.severity.toUpperCase()} finding: ${finding.title}`
+        );
       }
     }
   }
@@ -203,7 +320,7 @@ export const calculateMergeReadiness = (
   const context = input.githubContext;
 
   if (!context) {
-    missingEvidence.push(
+    addMissingEvidence(
       'GitHub review, CI, and mergeability context is unavailable.'
     );
 
@@ -214,16 +331,23 @@ export const calculateMergeReadiness = (
       'Synchronize the pull request to retrieve GitHub context.'
     );
   } else {
+    const syncedAt = new Date(context.syncedAt);
+
     const ageHours =
-      (evaluatedAt.getTime() - new Date(context.syncedAt).getTime()) /
+      (evaluatedAt.getTime() - syncedAt.getTime()) /
       (1000 * 60 * 60);
 
-    if (
+    const validMaxAge =
+      Number.isFinite(maxAgeHours) && maxAgeHours >= 0;
+
+    const isStale =
       !Number.isFinite(ageHours) ||
       ageHours < 0 ||
-      ageHours > maxAgeHours
-    ) {
-      missingEvidence.push(
+      !validMaxAge ||
+      ageHours > maxAgeHours;
+
+    if (isStale) {
+      addMissingEvidence(
         'GitHub context is stale or has an invalid sync timestamp.'
       );
 
@@ -231,7 +355,7 @@ export const calculateMergeReadiness = (
         'github_context',
         'GitHub context freshness',
         'unknown',
-        'Synchronize the pull request again.'
+        'Synchronize the pull request again before using GitHub review, CI, or mergeability results.'
       );
     } else {
       addCheck(
@@ -240,128 +364,161 @@ export const calculateMergeReadiness = (
         'passed',
         `Context synced ${ageHours.toFixed(1)} hours ago.`
       );
-    }
 
-    if (context.reviewStatus.changesRequestedCount > 0) {
-      blockers.push(
-        `${context.reviewStatus.changesRequestedCount} reviewer(s) requested changes.`
-      );
+      if (!hasValidReviewCounts(context)) {
+        addMissingEvidence(
+          'GitHub review counts are inconsistent or invalid.'
+        );
 
-      addCheck(
-        'reviews',
-        'GitHub reviews',
-        'failed',
-        'Changes have been requested.'
-      );
-    } else if (context.reviewStatus.pendingCount > 0) {
-      warnings.push('One or more GitHub reviews are pending.');
+        addCheck(
+          'reviews',
+          'GitHub reviews',
+          'unknown',
+          'GitHub review counts are inconsistent.'
+        );
+      } else if (context.reviewStatus.changesRequestedCount > 0) {
+        addBlocker(
+          `${context.reviewStatus.changesRequestedCount} reviewer(s) requested changes.`
+        );
 
-      addCheck(
-        'reviews',
-        'GitHub reviews',
-        'pending',
-        'Reviews are still pending.'
-      );
-    } else if (context.reviewStatus.approvedCount > 0) {
-      addCheck(
-        'reviews',
-        'GitHub reviews',
-        'passed',
-        `${context.reviewStatus.approvedCount} approval(s) recorded. Required approval count is not known.`
-      );
+        addCheck(
+          'reviews',
+          'GitHub reviews',
+          'failed',
+          'Changes have been requested.'
+        );
+      } else if (context.reviewStatus.pendingCount > 0) {
+        warnings.push('One or more GitHub reviews are pending.');
 
-      warnings.push(
-        'Repository approval requirements have not been verified.'
-      );
-    } else {
-      missingEvidence.push('No GitHub approval is recorded.');
+        addCheck(
+          'reviews',
+          'GitHub reviews',
+          'pending',
+          'Reviews are still pending.'
+        );
+      } else if (context.reviewStatus.approvedCount > 0) {
+        addCheck(
+          'reviews',
+          'GitHub reviews',
+          'passed',
+          `${context.reviewStatus.approvedCount} approval(s) recorded. Required approval count is not known.`
+        );
 
-      addCheck(
-        'reviews',
-        'GitHub reviews',
-        'unknown',
-        'No approval is recorded.'
-      );
-    }
+        warnings.push(
+          'Repository approval requirements have not been verified.'
+        );
+      } else {
+        addMissingEvidence('No GitHub approval is recorded.');
 
-    if (
-      context.checksStatus.failedCount > 0 ||
-      context.checksStatus.status === 'failure'
-    ) {
-      blockers.push(
-        `${context.checksStatus.failedCount} CI check(s) failed.`
-      );
+        addCheck(
+          'reviews',
+          'GitHub reviews',
+          'unknown',
+          'No approval is recorded.'
+        );
+      }
 
-      addCheck(
-        'ci',
-        'CI checks',
-        'failed',
-        'One or more checks failed.'
-      );
-    } else if (
-      context.checksStatus.pendingCount > 0 ||
-      context.checksStatus.status === 'pending'
-    ) {
-      warnings.push('CI checks are still running.');
+      if (!hasValidCICounts(context)) {
+        addMissingEvidence(
+          'GitHub CI counts or status are inconsistent or invalid.'
+        );
 
-      addCheck(
-        'ci',
-        'CI checks',
-        'pending',
-        'Waiting for checks to complete.'
-      );
-    } else if (
-      context.checksStatus.totalCount > 0 &&
-      context.checksStatus.status === 'success'
-    ) {
-      addCheck(
-        'ci',
-        'CI checks',
-        'passed',
-        'All observed check runs passed.'
-      );
+        addCheck(
+          'ci',
+          'CI checks',
+          'unknown',
+          'GitHub CI counts and status are inconsistent.'
+        );
+      } else if (
+        context.checksStatus.failedCount > 0 ||
+        context.checksStatus.status === 'failure'
+      ) {
+        addBlocker(
+          `${context.checksStatus.failedCount} CI check(s) failed.`
+        );
 
-      warnings.push(
-        'Required branch-protection checks have not been independently verified.'
-      );
-    } else {
-      missingEvidence.push(
-        'CI check results are unavailable or inconclusive.'
-      );
+        addCheck(
+          'ci',
+          'CI checks',
+          'failed',
+          'One or more checks failed.'
+        );
+      } else if (
+        context.checksStatus.pendingCount > 0 ||
+        context.checksStatus.status === 'pending'
+      ) {
+        warnings.push('CI checks are still running.');
 
-      addCheck(
-        'ci',
-        'CI checks',
-        'unknown',
-        'No conclusive CI result is available.'
-      );
-    }
+        addCheck(
+          'ci',
+          'CI checks',
+          'pending',
+          'Waiting for checks to complete.'
+        );
+      } else if (
+        context.checksStatus.totalCount > 0 &&
+        context.checksStatus.status === 'success'
+      ) {
+        addCheck(
+          'ci',
+          'CI checks',
+          'passed',
+          'All observed check runs passed.'
+        );
 
-    if (context.mergeability.state === 'conflicting') {
-      blockers.push('GitHub reports merge conflicts.');
+        warnings.push(
+          'Required branch-protection checks have not been independently verified.'
+        );
+      } else {
+        addMissingEvidence(
+          'CI check results are unavailable or inconclusive.'
+        );
 
-      addCheck(
-        'mergeability',
-        'Mergeability',
-        'failed',
-        'Merge conflicts detected.'
-      );
-    } else if (context.mergeability.state === 'mergeable') {
-      addCheck(
-        'mergeability',
-        'Mergeability',
-        'passed',
-        'GitHub reports the pull request is mergeable.'
-      );
-    } else {
-      missingEvidence.push('GitHub mergeability is unknown.');
+        addCheck(
+          'ci',
+          'CI checks',
+          'unknown',
+          'No conclusive CI result is available.'
+        );
+      }
 
-      addCheck(
-        'mergeability',
-        'Mergeability',
-        'unknown',
-        'GitHub has not confirmed mergeability.'
-      );
+      if (!hasValidMergeability(context)) {
+        addMissingEvidence(
+          'GitHub mergeability data is invalid.'
+        );
+
+        addCheck(
+          'mergeability',
+          'Mergeability',
+          'unknown',
+          'GitHub mergeability data is invalid.'
+        );
+      } else if (context.mergeability.state === 'conflicting') {
+        addBlocker('GitHub reports merge conflicts.');
+
+        addCheck(
+          'mergeability',
+          'Mergeability',
+          'failed',
+          'Merge conflicts detected.'
+        );
+      } else if (context.mergeability.state === 'mergeable') {
+        addCheck(
+          'mergeability',
+          'Mergeability',
+          'passed',
+          'GitHub reports the pull request is mergeable.'
+        );
+      } else {
+        addMissingEvidence('GitHub mergeability is unknown.');
+
+        addCheck(
+          'mergeability',
+          'Mergeability',
+          'unknown',
+          'GitHub has not confirmed mergeability.'
+        );
+      }
     }
   }
 

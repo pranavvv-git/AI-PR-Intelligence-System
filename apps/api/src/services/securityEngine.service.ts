@@ -1,7 +1,7 @@
 import {
   analyzeDiffWithRules,
   type RuleFinding,
-  type RuleSeverity
+  type RuleSeverity,
 } from './securityRules.service.js';
 
 import {
@@ -22,9 +22,18 @@ export interface CombinedSecurityFinding {
 
 export interface CombinedSecurityReview {
   summary: string;
+  status: 'complete' | 'partial';
   riskLevel: RuleSeverity;
   findings: CombinedSecurityFinding[];
   analyzedAt: Date;
+}
+
+interface SecurityAnalysisEngines {
+  rules: (diff: string) => RuleFinding[];
+  ai: (diff: string) => Promise<{
+    summary: string;
+    findings: SecurityFinding[];
+  }>;
 }
 
 const severityRank: Record<RuleSeverity, number> = {
@@ -58,7 +67,7 @@ const mergeFindings = (
 
   for (const finding of [...ruleFindings, ...aiFindings]) {
     const key = [
-      finding.file.toLowerCase(),
+      finding.file.toLowerCase().trim(),
       finding.category,
       finding.title.toLowerCase().trim(),
     ].join(':');
@@ -70,10 +79,7 @@ const mergeFindings = (
       continue;
     }
 
-    if (
-      severityRank[finding.severity] >
-      severityRank[existing.severity]
-    ) {
+    if (severityRank[finding.severity] > severityRank[existing.severity]) {
       combined.set(key, finding);
     }
   }
@@ -81,8 +87,9 @@ const mergeFindings = (
   return Array.from(combined.values());
 };
 
-export const runSecurityAnalysis = async (
-  diff: string
+export const runSecurityAnalysisWithEngines = async (
+  diff: string,
+  engines: SecurityAnalysisEngines
 ): Promise<CombinedSecurityReview> => {
   if (!diff?.trim()) {
     throw new Error('Pull request diff is empty');
@@ -90,26 +97,81 @@ export const runSecurityAnalysis = async (
 
   console.log('[Security Engine] Starting analysis');
 
-  const ruleFindings = analyzeDiffWithRules(diff);
+  const [rulesResult, aiResult] = await Promise.allSettled([
+    Promise.resolve().then(() => engines.rules(diff)),
+    Promise.resolve().then(() => engines.ai(diff)),
+  ]);
 
-  const aiReview = await analyzePullRequestSecurity(diff);
+  const ruleFindings: RuleFinding[] =
+    rulesResult.status === 'fulfilled' ? rulesResult.value : [];
 
-  const findings = mergeFindings(
-    ruleFindings,
-    aiReview.findings
-  );
+  const aiReview =
+    aiResult.status === 'fulfilled' ? aiResult.value : null;
 
+  if (
+    rulesResult.status === 'rejected' &&
+    aiResult.status === 'rejected'
+  ) {
+    console.error('[Security Engine] Both analysis engines failed');
+
+    throw new Error(
+      'Security analysis could not be completed by either analysis engine'
+    );
+  }
+
+  if (rulesResult.status === 'rejected') {
+    console.warn('[Security Engine] Rule-based analysis unavailable');
+  }
+
+  if (aiResult.status === 'rejected') {
+    console.warn('[Security Engine] AI analysis unavailable');
+  }
+
+  const aiFindings: SecurityFinding[] = aiReview?.findings ?? [];
+
+  const findings = mergeFindings(ruleFindings, aiFindings);
   const riskLevel = calculateRiskLevel(findings);
 
+  const status: 'complete' | 'partial' =
+    rulesResult.status === 'fulfilled' &&
+    aiResult.status === 'fulfilled'
+      ? 'complete'
+      : 'partial';
+
+  let summary: string;
+
+  if (status === 'complete' && aiReview !== null) {
+    summary = aiReview.summary;
+  } else if (aiReview !== null) {
+    summary =
+      `${aiReview.summary} ` +
+      'Rule-based security checks were unavailable. This analysis is partial.';
+  } else {
+    summary =
+      'Rule-based security checks completed. ' +
+      'AI-assisted analysis was unavailable. This analysis is partial.';
+  }
+
   console.log('[Security Engine] Rule findings:', ruleFindings.length);
-  console.log('[Security Engine] AI findings:', aiReview.findings.length);
+  console.log('[Security Engine] AI findings:', aiFindings.length);
   console.log('[Security Engine] Combined findings:', findings.length);
+  console.log('[Security Engine] Analysis status:', status);
   console.log('[Security Engine] Final risk:', riskLevel);
 
   return {
-    summary: aiReview.summary,
+    summary,
+    status,
     riskLevel,
     findings,
     analyzedAt: new Date(),
   };
+};
+
+export const runSecurityAnalysis = async (
+  diff: string
+): Promise<CombinedSecurityReview> => {
+  return runSecurityAnalysisWithEngines(diff, {
+    rules: analyzeDiffWithRules,
+    ai: analyzePullRequestSecurity,
+  });
 };

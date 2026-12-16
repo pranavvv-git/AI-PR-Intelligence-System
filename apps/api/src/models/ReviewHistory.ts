@@ -1,14 +1,19 @@
 import mongoose, { Schema, Document } from 'mongoose';
 
+type Severity = 'critical' | 'high' | 'medium' | 'low';
+type ReviewStatus = 'complete' | 'partial';
+
 export interface IReviewHistory extends Document {
   pullRequestId: mongoose.Types.ObjectId;
   reviewType: 'ai' | 'security';
+
   summary: string;
-  riskLevel: 'low' | 'medium' | 'high' | 'critical';
+  riskLevel: Severity;
+
   qualityScore?: number;
 
   reviewCoverage?: {
-    status: 'complete' | 'partial';
+    status: ReviewStatus;
     isComplete: boolean;
     totalFiles: number;
     reviewedFiles: number;
@@ -17,8 +22,10 @@ export interface IReviewHistory extends Document {
     reviewedChunks: number;
   };
 
+  securityStatus?: ReviewStatus;
+
   findings: {
-    severity: 'critical' | 'high' | 'medium' | 'low';
+    severity: Severity;
     category: string;
     title: string;
     description: string;
@@ -27,6 +34,7 @@ export interface IReviewHistory extends Document {
     confidence?: number;
     source?: 'ai' | 'rule-based';
   }[];
+
   reviewedAt: Date;
 }
 
@@ -38,30 +46,36 @@ const reviewHistorySchema = new Schema<IReviewHistory>(
       required: true,
       index: true,
     },
+
     reviewType: {
       type: String,
       enum: ['ai', 'security'],
       required: true,
     },
+
     summary: {
       type: String,
       required: true,
     },
+
     riskLevel: {
       type: String,
       enum: ['low', 'medium', 'high', 'critical'],
       required: true,
     },
+
     qualityScore: {
       type: Number,
       min: 0,
       max: 100,
     },
+
     reviewCoverage: {
       status: {
         type: String,
         enum: ['complete', 'partial'],
       },
+
       isComplete: Boolean,
       totalFiles: Number,
       reviewedFiles: Number,
@@ -69,6 +83,12 @@ const reviewHistorySchema = new Schema<IReviewHistory>(
       totalChunks: Number,
       reviewedChunks: Number,
     },
+
+    securityStatus: {
+      type: String,
+      enum: ['complete', 'partial'],
+    },
+
     findings: [
       {
         severity: {
@@ -76,28 +96,61 @@ const reviewHistorySchema = new Schema<IReviewHistory>(
           enum: ['critical', 'high', 'medium', 'low'],
           required: true,
         },
-        category: { type: String, required: true },
-        title: { type: String, required: true },
-        description: { type: String, required: true },
-        file: { type: String, required: true },
-        suggestion: { type: String, required: true },
-        confidence: { type: Number, min: 0, max: 1 },
+
+        category: {
+          type: String,
+          required: true,
+        },
+
+        title: {
+          type: String,
+          required: true,
+        },
+
+        description: {
+          type: String,
+          required: true,
+        },
+
+        file: {
+          type: String,
+          required: true,
+        },
+
+        suggestion: {
+          type: String,
+          required: true,
+        },
+
+        confidence: {
+          type: Number,
+          min: 0,
+          max: 1,
+        },
+
         source: {
           type: String,
           enum: ['ai', 'rule-based'],
         },
       },
     ],
+
     reviewedAt: {
       type: Date,
       required: true,
       default: Date.now,
     },
   },
-  { timestamps: true }
+  {
+    timestamps: true,
+  }
 );
 
-reviewHistorySchema.index({ pullRequestId: 1, reviewType: 1, reviewedAt: -1 });
+reviewHistorySchema.index({
+  pullRequestId: 1,
+  reviewType: 1,
+  reviewedAt: -1,
+});
 
 const ReviewHistory = mongoose.model<IReviewHistory>(
   'ReviewHistory',

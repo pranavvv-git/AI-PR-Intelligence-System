@@ -204,3 +204,33 @@ test('preserves high risk classification for high security findings in partial r
   assert.equal(result.riskLevel, 'high');
   assert.equal(result.recommendation, 'High Risk');
 });
+test('identifies an already merged PR even when reviews are missing', () => {
+  const result = calculatePRRisk({ merged: true });
+
+  assert.equal(result.riskLevel, 'insufficient_data');
+  assert.equal(result.recommendation, 'Already Merged');
+  assert.ok(result.reasons.includes('Pull request has already been merged.'));
+});
+
+test('identifies an already merged PR while preserving its risk score', () => {
+  const result = calculatePRRisk({
+    merged: true,
+    aiReview: cleanAIReview,
+    securityReview: {
+      ...cleanSecurityReview,
+      findings: [{
+        severity: 'low',
+        title: 'Low severity issue',
+        category: 'quality',
+        file: 'src/app.ts',
+        description: 'Review this finding.',
+        confidence: 0.9,
+      }],
+    },
+  });
+
+  assert.equal(result.riskScore, 3);
+  assert.equal(result.riskLevel, 'low');
+  assert.equal(result.recommendation, 'Already Merged');
+});
+

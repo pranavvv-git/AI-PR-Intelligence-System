@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+﻿import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   GitPullRequest,
   RefreshCw,
@@ -12,7 +12,6 @@ import {
 } from 'lucide-react'
 import SecurityAnalysis from './SecurityAnalysis'
 import ReviewHistory from './ReviewHistory'
-
 import { API_URL } from '../config/api'
 
 type Repository = {
@@ -66,7 +65,7 @@ type SecurityReview = {
 type PRRisk = {
   riskScore: number
   riskLevel: 'low' | 'medium' | 'high' | 'critical' | 'insufficient_data'
-  recommendation: 'Safe to Merge' | 'Needs Review' | 'High Risk'
+  recommendation: 'Safe to Merge' | 'Needs Review' | 'High Risk' | 'Already Merged'
   reviewsAvailable: {
     ai: boolean
     security: boolean
@@ -89,11 +88,11 @@ type ReadinessCheck = {
 
 type MergeReadiness = {
   status:
-    | 'ready'
-    | 'needs_attention'
-    | 'blocked'
-    | 'insufficient_data'
-    | 'already_merged'
+  | 'ready'
+  | 'needs_attention'
+  | 'blocked'
+  | 'insufficient_data'
+  | 'already_merged'
   canMergeBasedOnAvailableEvidence: boolean
   confidence: 'high' | 'medium' | 'low'
   checks: ReadinessCheck[]
@@ -143,6 +142,9 @@ function PullRequests({ repositories }: Props) {
     Record<number, AIReviewResult>
   >({})
 
+  const [historyRefreshVersions, setHistoryRefreshVersions] =
+    useState<Record<number, number>>({})
+
   const [riskResults, setRiskResults] = useState<Record<number, PRRisk>>({})
   const [riskLoading, setRiskLoading] = useState<Record<number, boolean>>({})
   const [readinessResults, setReadinessResults] = useState<
@@ -163,7 +165,8 @@ function PullRequests({ repositories }: Props) {
 
   const syncRequestSequenceRef = useRef(0)
   const activeSyncRequestRef = useRef(0)
-    const refreshPRRisk = useCallback(
+
+  const refreshPRRisk = useCallback(
     async (repositoryId: string, pullNumber: number) => {
       if (
         !repositoryId ||
@@ -321,6 +324,7 @@ function PullRequests({ repositories }: Props) {
         setRiskLoading({})
         setReadinessResults({})
         setReadinessLoading({})
+        setHistoryRefreshVersions({})
 
         await Promise.all(
           fetchedPRs.flatMap((pr) => [
@@ -347,7 +351,8 @@ function PullRequests({ repositories }: Props) {
       active = false
     }
   }, [selectedRepositoryId, refreshPRRisk, refreshMergeReadiness])
-    const syncPullRequests = async () => {
+
+  const syncPullRequests = async () => {
     const repositoryId = selectedRepositoryId
 
     if (!repositoryId) return
@@ -398,6 +403,7 @@ function PullRequests({ repositories }: Props) {
       setReviewResults(savedReviews)
       setReadinessResults({})
       setReadinessLoading({})
+      setHistoryRefreshVersions({})
 
       await Promise.all(
         syncedPRs.flatMap((pr) => [
@@ -508,6 +514,7 @@ function PullRequests({ repositories }: Props) {
     setRiskLoading({})
     setReadinessResults({})
     setReadinessLoading({})
+    setHistoryRefreshVersions({})
   }
 
   const selectedRepository = repositories.find(
@@ -533,6 +540,7 @@ function PullRequests({ repositories }: Props) {
     'Safe to Merge': 'border-white/15 bg-white/[0.06] text-[#c8c8c8]',
     'Needs Review': 'border-white/15 bg-white/[0.06] text-[#c8c8c8]',
     'High Risk': 'border-white/15 bg-white/[0.06] text-[#c8c8c8]',
+    'Already Merged': 'border-white/20 bg-white/[0.08] text-[#a0a0a0]',
   }
 
   const readinessStyles: Record<string, string> = {
@@ -556,7 +564,8 @@ function PullRequests({ repositories }: Props) {
     if (score >= 25) return 'bg-neutral-300'
     return 'bg-neutral-200'
   }
-    return (
+
+  return (
     <section className="space-y-7">
       <div className="relative overflow-hidden rounded-2xl border border-white/[0.08] bg-[#101010] px-6 py-7 sm:px-8">
         <div className="pointer-events-none absolute -right-16 -top-24 h-64 w-64 rounded-full bg-white/[0.035] blur-3xl" />
@@ -736,79 +745,101 @@ function PullRequests({ repositories }: Props) {
 
                         <div className="flex shrink-0 flex-col items-start gap-2 sm:items-end">
                           <span
-  className={`rounded-full border px-2.5 py-1 text-[11px] ${
-    pr.merged
-      ? 'border-white/15 bg-white/[0.06] text-[#c8c8c8]'
-      : pr.state === 'open'
-        ? 'border-white/15 bg-white/[0.06] text-[#c8c8c8]'
-        : 'border-slate-500/20 bg-slate-500/10 text-[#a0a0a0]'
-  }`}
->
-  {pr.merged ? 'Merged' : pr.state === 'open' ? 'Open' : 'Closed'}
-</span>
+                            className={`rounded-full border px-2.5 py-1 text-[11px] ${pr.merged
+                              ? 'border-white/15 bg-white/[0.06] text-[#c8c8c8]'
+                              : pr.state === 'open'
+                                ? 'border-white/15 bg-white/[0.06] text-[#c8c8c8]'
+                                : 'border-slate-500/20 bg-slate-500/10 text-[#a0a0a0]'
+                              }`}
+                          >
+                            {pr.merged
+                              ? 'Merged'
+                              : pr.state === 'open'
+                                ? 'Open'
+                                : 'Closed'}
+                          </span>
 
-<span className="text-[11px] text-[#858585]">
-  Updated {new Date(pr.githubUpdatedAt).toLocaleDateString()}
-</span>
+                          <span className="text-[11px] text-[#858585]">
+                            Updated {new Date(pr.githubUpdatedAt).toLocaleDateString()}
+                          </span>
 
-<button
-  onClick={() => runAIReview(pr.number)}
-  disabled={reviewingPR === pr.number || !selectedRepositoryId}
-  className="mt-2 flex items-center gap-2 rounded-lg border border-white/15 bg-white/[0.06] px-3 py-2 text-xs font-medium text-[#e5e5e5] transition hover:bg-white/[0.10] disabled:cursor-not-allowed disabled:opacity-50"
->
-  {reviewingPR === pr.number ? (
-    <Loader2 size={14} className="animate-spin" />
-  ) : (
-    <Sparkles size={14} />
-  )}
-  {reviewingPR === pr.number ? 'Reviewing...' : review ? 'Run AI Review Again' : 'Run AI Review'}
-</button>
-</div>
-</div>
+                          <button
+                            onClick={() => runAIReview(pr.number)}
+                            disabled={reviewingPR === pr.number || !selectedRepositoryId}
+                            className="mt-2 flex items-center gap-2 rounded-lg border border-white/15 bg-white/[0.06] px-3 py-2 text-xs font-medium text-[#e5e5e5] transition hover:bg-white/[0.10] disabled:cursor-not-allowed disabled:opacity-50"
+                          >
+                            {reviewingPR === pr.number ? (
+                              <Loader2 size={14} className="animate-spin" />
+                            ) : (
+                              <Sparkles size={14} />
+                            )}
+                            {reviewingPR === pr.number
+                              ? 'Reviewing...'
+                              : review
+                                ? 'Run AI Review Again'
+                                : 'Run AI Review'}
+                          </button>
+                        </div>
+                      </div>
 
-{review && (
-  <div className="space-y-4">
-    <div className="rounded-lg border border-white/[0.08] bg-white/[0.03] p-4 space-y-3">
-      <div className="flex items-center justify-between">
-        <span className="text-sm font-medium text-neutral-200">Review Coverage</span>
-        <span className={`rounded-full px-2.5 py-1 text-xs font-medium ${
-          review.reviewCoverage?.isComplete
-            ? 'bg-green-500/10 text-green-400'
-            : 'bg-yellow-500/10 text-yellow-400'
-        }`}>
-          {review.reviewCoverage?.status ?? 'Unknown'}
-        </span>
-      </div>
+                      {review && (
+                        <div className="space-y-4">
+                          <div className="rounded-lg border border-white/[0.08] bg-white/[0.03] p-4 space-y-3">
+                            <div className="flex items-center justify-between">
+                              <span className="text-sm font-medium text-neutral-200">
+                                Review Coverage
+                              </span>
 
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <div>
-          <p className="text-xs text-neutral-500">Files Reviewed</p>
-          <p className="text-lg font-semibold text-white">
-            {review.reviewCoverage?.reviewedFiles ?? 0}/{review.reviewCoverage?.totalFiles ?? 0}
-          </p>
-        </div>
-        <div>
-          <p className="text-xs text-neutral-500">Chunks Reviewed</p>
-          <p className="text-lg font-semibold text-white">
-            {review.reviewCoverage?.reviewedChunks ?? 0}/{review.reviewCoverage?.totalChunks ?? 0}
-          </p>
-        </div>
-        <div>
-          <p className="text-xs text-neutral-500">Skipped Files</p>
-          <p className="text-lg font-semibold text-white">
-            {review.reviewCoverage?.skippedFiles?.length ?? 0}
-          </p>
-        </div>
-      </div>
+                              <span
+                                className={`rounded-full px-2.5 py-1 text-xs font-medium ${review.reviewCoverage?.isComplete
+                                  ? 'bg-green-500/10 text-green-400'
+                                  : 'bg-yellow-500/10 text-yellow-400'
+                                  }`}
+                              >
+                                {review.reviewCoverage?.status ?? 'Unknown'}
+                              </span>
+                            </div>
 
-      {!review.reviewCoverage?.isComplete && (
-        <p className="text-xs text-yellow-400">
-          Review incomplete. Zero findings do not prove the entire PR is issue-free.
-        </p>
-      )}
-    </div>
+                            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                              <div>
+                                <p className="text-xs text-neutral-500">
+                                  Files Reviewed
+                                </p>
+                                <p className="text-lg font-semibold text-white">
+                                  {review.reviewCoverage?.reviewedFiles ?? 0}/
+                                  {review.reviewCoverage?.totalFiles ?? 0}
+                                </p>
+                              </div>
 
-    <div className="grid gap-3 sm:grid-cols-2">
+                              <div>
+                                <p className="text-xs text-neutral-500">
+                                  Chunks Reviewed
+                                </p>
+                                <p className="text-lg font-semibold text-white">
+                                  {review.reviewCoverage?.reviewedChunks ?? 0}/
+                                  {review.reviewCoverage?.totalChunks ?? 0}
+                                </p>
+                              </div>
+
+                              <div>
+                                <p className="text-xs text-neutral-500">
+                                  Skipped Files
+                                </p>
+                                <p className="text-lg font-semibold text-white">
+                                  {review.reviewCoverage?.skippedFiles?.length ?? 0}
+                                </p>
+                              </div>
+                            </div>
+
+                            {!review.reviewCoverage?.isComplete && (
+                              <p className="text-xs text-yellow-400">
+                                Review incomplete. Zero findings do not prove
+                                the entire PR is issue-free.
+                              </p>
+                            )}
+                          </div>
+
+                          <div className="grid gap-3 sm:grid-cols-2">
                             <div className="rounded-lg border border-white/[0.08] bg-[#111111] p-4">
                               <div className="flex items-center gap-2 text-xs text-[#a0a0a0]">
                                 <Gauge size={15} />
@@ -819,7 +850,6 @@ function PullRequests({ repositories }: Props) {
                                 <span className="text-3xl font-semibold text-[#f5f5f5]">
                                   {review.qualityScore}
                                 </span>
-
                                 <span className="mb-1 text-sm text-[#858585]">
                                   /100
                                 </span>
@@ -962,7 +992,6 @@ function PullRequests({ repositories }: Props) {
                                   <span className="text-3xl font-semibold text-[#f5f5f5]">
                                     {risk.riskScore}
                                   </span>
-
                                   <span className="mb-1 text-sm text-[#858585]">
                                     /100
                                   </span>
@@ -1012,7 +1041,9 @@ function PullRequests({ repositories }: Props) {
 
                               <p className="mt-3 text-xs leading-relaxed text-[#858585]">
                                 This is an automated assessment, not a guarantee.
-                                Complete human review and required checks before merging.
+                                {risk.recommendation === 'Already Merged'
+                                  ? ' This pull request has already been merged.'
+                                  : ' Complete human review and required checks before merging.'}
                               </p>
                             </div>
 
@@ -1023,11 +1054,10 @@ function PullRequests({ repositories }: Props) {
 
                               <div className="flex flex-wrap gap-2">
                                 <span
-                                  className={`rounded-full border px-3 py-1.5 text-xs ${
-                                    risk.reviewsAvailable.ai
-                                      ? 'border-white/15 bg-white/[0.06] text-[#c8c8c8]'
-                                      : 'border-slate-500/20 bg-slate-500/10 text-[#a0a0a0]'
-                                  }`}
+                                  className={`rounded-full border px-3 py-1.5 text-xs ${risk.reviewsAvailable.ai
+                                    ? 'border-white/15 bg-white/[0.06] text-[#c8c8c8]'
+                                    : 'border-slate-500/20 bg-slate-500/10 text-[#a0a0a0]'
+                                    }`}
                                 >
                                   AI Review:{' '}
                                   {risk.reviewsAvailable.ai
@@ -1036,11 +1066,10 @@ function PullRequests({ repositories }: Props) {
                                 </span>
 
                                 <span
-                                  className={`rounded-full border px-3 py-1.5 text-xs ${
-                                    risk.reviewsAvailable.security
-                                      ? 'border-white/15 bg-white/[0.06] text-[#c8c8c8]'
-                                      : 'border-slate-500/20 bg-slate-500/10 text-[#a0a0a0]'
-                                  }`}
+                                  className={`rounded-full border px-3 py-1.5 text-xs ${risk.reviewsAvailable.security
+                                    ? 'border-white/15 bg-white/[0.06] text-[#c8c8c8]'
+                                    : 'border-slate-500/20 bg-slate-500/10 text-[#a0a0a0]'
+                                    }`}
                                 >
                                   Security Review:{' '}
                                   {risk.reviewsAvailable.security
@@ -1282,15 +1311,21 @@ function PullRequests({ repositories }: Props) {
                         initialReview={pr.securityReview}
                         onAnalysisComplete={() => {
                           void refreshPRRisk(selectedRepositoryId, pr.number)
+
                           void refreshMergeReadiness(
                             selectedRepositoryId,
                             pr.number
                           )
+
+                          setHistoryRefreshVersions((previous) => ({
+                            ...previous,
+                            [pr.number]: (previous[pr.number] || 0) + 1,
+                          }))
                         }}
                       />
 
                       <ReviewHistory
-                        key={`${selectedRepositoryId}-${pr.number}-${review?.reviewedAt || 'initial'}`}
+                        key={`${selectedRepositoryId}-${pr.number}-${review?.reviewedAt || 'initial'}-${historyRefreshVersions[pr.number] || 0}`}
                         repositoryId={selectedRepositoryId}
                         pullNumber={pr.number}
                       />
@@ -1305,5 +1340,6 @@ function PullRequests({ repositories }: Props) {
     </section>
   )
 }
-
 export default PullRequests
+
+

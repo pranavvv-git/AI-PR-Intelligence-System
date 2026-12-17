@@ -10,6 +10,12 @@ import {
 } from 'lucide-react';
 import { API_URL } from '../config/api';
 
+type Dimension =
+  | 'codeQuality'
+  | 'prActivity'
+  | 'security'
+  | 'maintenance';
+
 type Repository = {
   _id: string;
   name: string;
@@ -28,28 +34,20 @@ type HealthData = {
   };
   overallScore: number | null;
   status: 'complete' | 'partial' | 'insufficient_data';
-  dimensions: {
-    codeQuality: number | null;
-    prActivity: number | null;
-    security: number | null;
-    maintenance: number | null;
-  };
+  dimensions: Record<Dimension, number | null>;
   availableDimensions: number;
   totalDimensions: number;
+  notApplicableDimensions?: Dimension[];
   recommendations: string[];
 };
 
 type HistorySnapshot = {
   overallScore: number | null;
-  dimensions: {
-    codeQuality: number | null;
-    prActivity: number | null;
-    security: number | null;
-    maintenance: number | null;
-  };
+  dimensions: Record<Dimension, number | null>;
   status: 'complete' | 'partial' | 'insufficient_data';
   availableDimensions: number;
   totalDimensions: number;
+  notApplicableDimensions?: Dimension[];
   snapshotAt: string;
 };
 
@@ -65,28 +63,32 @@ type Props = {
   repositories: Repository[];
 };
 
-const dimensionLabels = [
-  {
-    key: 'codeQuality',
-    label: 'Code Quality',
-    description: 'Complete AI review scores',
-  },
-  {
-    key: 'prActivity',
-    label: 'PR Activity',
-    description: 'Recent pull request activity',
-  },
-  {
-    key: 'security',
-    label: 'Security',
-    description: 'Security review findings',
-  },
-  {
-    key: 'maintenance',
-    label: 'Maintenance',
-    description: 'Recent repository updates',
-  },
-] as const;
+const dimensionLabels: {
+  key: Dimension;
+  label: string;
+  description: string;
+}[] = [
+    {
+      key: 'codeQuality',
+      label: 'Code Quality',
+      description: 'Complete AI review scores',
+    },
+    {
+      key: 'prActivity',
+      label: 'PR Activity',
+      description: 'Recent pull request activity',
+    },
+    {
+      key: 'security',
+      label: 'Security',
+      description: 'Security review findings',
+    },
+    {
+      key: 'maintenance',
+      label: 'Maintenance',
+      description: 'Recent repository updates',
+    },
+  ];
 
 function RepositoryHealth({ repositories }: Props) {
   const [selectedRepo, setSelectedRepo] = useState('');
@@ -110,6 +112,8 @@ function RepositoryHealth({ repositories }: Props) {
     if (!selectedRepo) {
       setHealth(null);
       setHistory([]);
+      setError('');
+      setHistoryError('');
       return;
     }
 
@@ -123,7 +127,6 @@ function RepositoryHealth({ repositories }: Props) {
       setHistory([]);
 
       try {
-        // Fetch current repository health.
         const healthResponse = await fetch(
           `${API_URL}/repository-health/${selectedRepo}`,
           {
@@ -141,8 +144,20 @@ function RepositoryHealth({ repositories }: Props) {
         }
 
         setHealth(healthData.health);
+      } catch (err) {
+        if (controller.signal.aborted) return;
 
-        // Fetch historical health snapshots.
+        setError(
+          err instanceof Error
+            ? err.message
+            : 'Could not fetch repository health'
+        );
+
+        setLoading(false);
+        return;
+      }
+
+      try {
         const historyResponse = await fetch(
           `${API_URL}/repository-health/${selectedRepo}/history?days=${historyDays}`,
           {
@@ -161,13 +176,13 @@ function RepositoryHealth({ repositories }: Props) {
 
         setHistory(historyData.history || []);
       } catch (err) {
-        if (err instanceof Error && err.name !== 'AbortError') {
-          if (!health) {
-            setError(err.message);
-          } else {
-            setHistoryError(err.message);
-          }
-        }
+        if (controller.signal.aborted) return;
+
+        setHistoryError(
+          err instanceof Error
+            ? err.message
+            : 'Could not fetch repository health history'
+        );
       } finally {
         if (!controller.signal.aborted) {
           setLoading(false);
@@ -186,6 +201,11 @@ function RepositoryHealth({ repositories }: Props) {
     if (score >= 60) return 'text-amber-400';
     return 'text-red-400';
   };
+
+  const isNotApplicable = (
+    dimension: Dimension,
+    dimensions: Dimension[] | undefined
+  ) => (dimensions ?? []).includes(dimension);
 
   const validHistory = history.filter(
     (snapshot) => snapshot.overallScore !== null
@@ -240,6 +260,7 @@ function RepositoryHealth({ repositories }: Props) {
 
   return (
     <div className="space-y-6">
+
       <section className="rounded-xl border border-white/[0.07] bg-[#101010] p-5">
         <label
           htmlFor="health-repository"
@@ -300,15 +321,23 @@ function RepositoryHealth({ repositories }: Props) {
 
               <p className="mt-4 text-xs text-neutral-500">
                 {health.status === 'complete'
-                  ? 'All four dimensions have available data.'
+                  ? 'All applicable dimensions have available data.'
                   : health.status === 'partial'
                     ? 'Insufficient data for a complete overall score.'
                     : 'Not enough data to calculate repository health.'}
               </p>
 
               <p className="mt-3 text-[11px] text-neutral-600">
-                {health.availableDimensions}/{health.totalDimensions} dimensions available
+                {health.availableDimensions}/{health.totalDimensions}{' '}
+                applicable dimensions available
               </p>
+
+              {(health.notApplicableDimensions?.length ?? 0) > 0 && (
+                <p className="mt-2 text-[11px] text-neutral-500">
+                  {health.notApplicableDimensions!.length} dimension(s)
+                  not applicable
+                </p>
+              )}
             </div>
 
             <div className="rounded-xl border border-white/[0.07] bg-[#101010] p-6 lg:col-span-2">
@@ -329,8 +358,8 @@ function RepositoryHealth({ repositories }: Props) {
                   <p className="mt-2 text-sm text-neutral-300">
                     {health.repository.githubPushedAt
                       ? new Date(
-                          health.repository.githubPushedAt
-                        ).toLocaleDateString()
+                        health.repository.githubPushedAt
+                      ).toLocaleDateString()
                       : 'Unavailable'}
                   </p>
                 </div>
@@ -390,11 +419,10 @@ function RepositoryHealth({ repositories }: Props) {
                 <button
                   type="button"
                   onClick={() => setHistoryDays(7)}
-                  className={`rounded-lg px-4 py-2 text-xs transition ${
-                    historyDays === 7
+                  className={`rounded-lg px-4 py-2 text-xs transition ${historyDays === 7
                       ? 'bg-white text-black'
                       : 'border border-white/10 text-neutral-400 hover:text-white'
-                  }`}
+                    }`}
                 >
                   7 Days
                 </button>
@@ -402,11 +430,10 @@ function RepositoryHealth({ repositories }: Props) {
                 <button
                   type="button"
                   onClick={() => setHistoryDays(30)}
-                  className={`rounded-lg px-4 py-2 text-xs transition ${
-                    historyDays === 30
+                  className={`rounded-lg px-4 py-2 text-xs transition ${historyDays === 30
                       ? 'bg-white text-black'
                       : 'border border-white/10 text-neutral-400 hover:text-white'
-                  }`}
+                    }`}
                 >
                   30 Days
                 </button>
@@ -486,13 +513,12 @@ function RepositoryHealth({ repositories }: Props) {
                         )}
 
                         <span
-                          className={`text-3xl font-semibold ${
-                            scoreChange > 0
+                          className={`text-3xl font-semibold ${scoreChange > 0
                               ? 'text-emerald-400'
                               : scoreChange < 0
                                 ? 'text-red-400'
                                 : 'text-neutral-400'
-                          }`}
+                            }`}
                         >
                           {scoreChange > 0 ? '+' : ''}
                           {scoreChange}
@@ -622,8 +648,17 @@ function RepositoryHealth({ repositories }: Props) {
 
                           <p className="mt-1 text-[11px] text-neutral-600">
                             {snapshot.availableDimensions}/
-                            {snapshot.totalDimensions} dimensions available
+                            {snapshot.totalDimensions} applicable dimensions
+                            available
                           </p>
+
+                          {(snapshot.notApplicableDimensions?.length ?? 0) >
+                            0 && (
+                              <p className="mt-1 text-[11px] text-neutral-500">
+                                {snapshot.notApplicableDimensions!.length}{' '}
+                                dimension(s) not applicable
+                              </p>
+                            )}
                         </div>
 
                         <span
@@ -656,6 +691,11 @@ function RepositoryHealth({ repositories }: Props) {
               {dimensionLabels.map((dimension) => {
                 const score = health.dimensions[dimension.key];
 
+                const notApplicable = isNotApplicable(
+                  dimension.key,
+                  health.notApplicableDimensions
+                );
+
                 return (
                   <div
                     key={dimension.key}
@@ -669,9 +709,13 @@ function RepositoryHealth({ repositories }: Props) {
                       <span
                         className={`text-xl font-semibold ${scoreColor(score)}`}
                       >
-                        {score === null ? '--' : score}
+                        {notApplicable
+                          ? 'N/A'
+                          : score === null
+                            ? '--'
+                            : score}
 
-                        {score !== null && (
+                        {score !== null && !notApplicable && (
                           <span className="text-xs text-neutral-600">
                             /100
                           </span>
@@ -684,7 +728,7 @@ function RepositoryHealth({ repositories }: Props) {
                     </p>
 
                     <div className="mt-5 h-1.5 overflow-hidden rounded-full bg-white/[0.07]">
-                      {score !== null && (
+                      {score !== null && !notApplicable && (
                         <div
                           className="h-full rounded-full bg-white/70 transition-all"
                           style={{ width: `${score}%` }}
@@ -692,11 +736,15 @@ function RepositoryHealth({ repositories }: Props) {
                       )}
                     </div>
 
-                    {score === null && (
+                    {notApplicable ? (
+                      <p className="mt-3 text-[11px] text-neutral-500">
+                        Not applicable for this repository
+                      </p>
+                    ) : score === null ? (
                       <p className="mt-3 text-[11px] text-neutral-600">
                         Insufficient data
                       </p>
-                    )}
+                    ) : null}
                   </div>
                 );
               })}

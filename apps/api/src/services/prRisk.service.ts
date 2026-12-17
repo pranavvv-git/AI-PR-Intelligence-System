@@ -1,4 +1,4 @@
-type Severity = 'critical' | 'high' | 'medium' | 'low';
+﻿type Severity = 'critical' | 'high' | 'medium' | 'low';
 type RiskLevel = 'low' | 'medium' | 'high' | 'critical';
 
 interface ReviewFinding {
@@ -37,12 +37,13 @@ interface SecurityReviewInput {
 interface RiskInput {
   aiReview?: AIReviewInput;
   securityReview?: SecurityReviewInput;
+  merged?: boolean;
 }
 
 export interface PRRiskResult {
   riskScore: number;
   riskLevel: RiskLevel | 'insufficient_data';
-  recommendation: 'Safe to Merge' | 'Needs Review' | 'High Risk';
+  recommendation: 'Safe to Merge' | 'Needs Review' | 'High Risk' | 'Already Merged';
   reviewsAvailable: {
     ai: boolean;
     security: boolean;
@@ -73,6 +74,7 @@ const riskLevelFromScore = (score: number): RiskLevel => {
 export const calculatePRRisk = ({
   aiReview,
   securityReview,
+  merged,
 }: RiskInput): PRRiskResult => {
   const reviewsAvailable = {
     ai: Boolean(aiReview),
@@ -164,14 +166,20 @@ export const calculatePRRisk = ({
     );
   }
 
+  if (merged) {
+    reasons.push('Pull request has already been merged.');
+  }
+
   if (!aiReview && !securityReview) {
     return {
       riskScore: 0,
       riskLevel: 'insufficient_data',
-      recommendation: 'Needs Review',
+      recommendation: merged ? 'Already Merged' : 'Needs Review',
       reviewsAvailable,
       findingCounts,
-      reasons: ['No AI or security review is available.'],
+      reasons: merged
+        ? ['No AI or security review is available.', 'Pull request has already been merged.']
+        : ['No AI or security review is available.'],
     };
   }
 
@@ -181,7 +189,9 @@ export const calculatePRRisk = ({
   const hasAnyFinding = findings.length > 0;
 
   const recommendation =
-    criticalSecurityFinding ||
+    merged
+      ? 'Already Merged'
+      : criticalSecurityFinding ||
     hasCriticalFinding ||
     highSecurityFinding
       ? 'High Risk'
@@ -208,3 +218,5 @@ export const calculatePRRisk = ({
     reasons,
   };
 };
+
+

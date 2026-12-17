@@ -1,5 +1,11 @@
 import mongoose, { Schema, Document } from 'mongoose';
 
+type Dimension =
+  | 'codeQuality'
+  | 'prActivity'
+  | 'security'
+  | 'maintenance';
+
 export interface IRepositoryHealthHistory extends Document {
   repositoryId: mongoose.Types.ObjectId;
   userId: mongoose.Types.ObjectId;
@@ -17,6 +23,7 @@ export interface IRepositoryHealthHistory extends Document {
 
   availableDimensions: number;
   totalDimensions: number;
+  notApplicableDimensions: Dimension[];
 
   snapshotAt: Date;
 }
@@ -89,9 +96,24 @@ const repositoryHealthHistorySchema =
       totalDimensions: {
         type: Number,
         required: true,
-        min: 1,
+        min: 0,
         max: 4,
         default: 4,
+      },
+
+      notApplicableDimensions: {
+        type: [
+          {
+            type: String,
+            enum: [
+              'codeQuality',
+              'prActivity',
+              'security',
+              'maintenance',
+            ],
+          },
+        ],
+        default: [],
       },
 
       snapshotAt: {
@@ -105,18 +127,28 @@ const repositoryHealthHistorySchema =
     }
   );
 
-// Efficient historical lookup for a repository.
 repositoryHealthHistorySchema.index({
   repositoryId: 1,
   snapshotAt: -1,
 });
 
-// User-specific repository history lookup.
 repositoryHealthHistorySchema.index({
   userId: 1,
   repositoryId: 1,
   snapshotAt: -1,
 });
+
+repositoryHealthHistorySchema.index(
+  {
+    repositoryId: 1,
+    userId: 1,
+    snapshotAt: 1,
+  },
+  {
+    unique: true,
+    name: 'unique_daily_repository_health_snapshot',
+  }
+);
 
 const RepositoryHealthHistory =
   mongoose.model<IRepositoryHealthHistory>(

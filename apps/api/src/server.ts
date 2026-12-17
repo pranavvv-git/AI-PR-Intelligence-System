@@ -5,6 +5,7 @@ import mongoose from 'mongoose';
 import connectDB from './config/db.js';
 import session from 'express-session';
 import MongoStore from 'connect-mongo';
+import RepositoryHealthHistory from './models/RepositoryHealthHistory.js';
 
 import repositoryHealthRoutes from './routes/repositoryHealth.routes.js';
 import authRoutes from './routes/auth.routes.js';
@@ -44,6 +45,12 @@ const startServer = async () => {
   try {
     await connectDB();
 
+    await RepositoryHealthHistory.createIndexes();
+
+    console.log(
+      '[Database] Repository health history indexes verified successfully'
+    );
+
     const mongoClient = mongoose.connection.getClient();
 
     const sessionStore = MongoStore.create({
@@ -52,7 +59,6 @@ const startServer = async () => {
       ttl: 10 * 60,
     });
 
-    // Session middleware must run before protected routes.
     app.use(
       session({
         name: 'ai_pr_session',
@@ -70,7 +76,6 @@ const startServer = async () => {
       })
     );
 
-    // API routes
     app.use('/api/repository-health', repositoryHealthRoutes);
     app.use('/api/auth', authRoutes);
     app.use('/api/repositories', repositoryRoutes);

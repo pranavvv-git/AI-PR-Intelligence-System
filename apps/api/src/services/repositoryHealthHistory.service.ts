@@ -49,6 +49,8 @@ export const saveRepositoryHealthSnapshot = async (
         status: health.status,
         availableDimensions: health.availableDimensions,
         totalDimensions: health.totalDimensions,
+        notApplicableDimensions:
+          health.notApplicableDimensions ?? [],
       },
       $setOnInsert: {
         repositoryId: repository._id,
@@ -92,17 +94,30 @@ export const getRepositoryHealthHistory = async (
     return null;
   }
 
-  const startDate = new Date();
-  startDate.setDate(startDate.getDate() - days);
+  const now = new Date();
+
+  const startDate = new Date(
+    Date.UTC(
+      now.getUTCFullYear(),
+      now.getUTCMonth(),
+      now.getUTCDate()
+    )
+  );
+
+  startDate.setUTCDate(
+    startDate.getUTCDate() - (days - 1)
+  );
 
   const history = await RepositoryHealthHistory.find({
     repositoryId: repository._id,
     userId: repository.userId,
-    snapshotAt: { $gte: startDate },
+    snapshotAt: {
+      $gte: startDate,
+    },
   })
     .sort({ snapshotAt: 1 })
     .select(
-      'overallScore dimensions status availableDimensions totalDimensions snapshotAt'
+      'overallScore dimensions status availableDimensions totalDimensions notApplicableDimensions snapshotAt'
     )
     .lean();
 

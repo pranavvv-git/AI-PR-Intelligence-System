@@ -43,6 +43,14 @@ const severityRank: Record<RuleSeverity, number> = {
   critical: 4,
 };
 
+const getErrorMessage = (error: unknown): string => {
+  if (error instanceof Error) {
+    return error.message;
+  }
+
+  return String(error);
+};
+
 const calculateRiskLevel = (
   findings: CombinedSecurityFinding[]
 ): RuleSeverity => {
@@ -112,7 +120,10 @@ export const runSecurityAnalysisWithEngines = async (
     rulesResult.status === 'rejected' &&
     aiResult.status === 'rejected'
   ) {
-    console.error('[Security Engine] Both analysis engines failed');
+    console.error('[Security Engine] Both analysis engines failed:', {
+      rulesError: getErrorMessage(rulesResult.reason),
+      aiError: getErrorMessage(aiResult.reason),
+    });
 
     throw new Error(
       'Security analysis could not be completed by either analysis engine'
@@ -120,11 +131,15 @@ export const runSecurityAnalysisWithEngines = async (
   }
 
   if (rulesResult.status === 'rejected') {
-    console.warn('[Security Engine] Rule-based analysis unavailable');
+    console.error('[Security Engine] Rule-based analysis failed:', {
+      message: getErrorMessage(rulesResult.reason),
+    });
   }
 
   if (aiResult.status === 'rejected') {
-    console.warn('[Security Engine] AI analysis unavailable');
+    console.error('[Security Engine] AI analysis failed:', {
+      message: getErrorMessage(aiResult.reason),
+    });
   }
 
   const aiFindings: SecurityFinding[] = aiReview?.findings ?? [];

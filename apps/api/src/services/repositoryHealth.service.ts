@@ -1,27 +1,38 @@
-export interface RepositoryHealthInput {
-  codeQuality: number | null;
-  prActivity: number | null;
-  security: number | null;
-  maintenance: number | null;
-}
-
-export interface RepositoryHealthResult {
-  overallScore: number | null;
-  status: 'complete' | 'partial' | 'insufficient_data';
-  dimensions: RepositoryHealthInput;
-  availableDimensions: number;
-  totalDimensions: number;
-}
-
 const weights = {
   codeQuality: 30,
   prActivity: 25,
   security: 25,
   maintenance: 20,
-};
+} as const;
 
-const isValidScore = (score: number | null): score is number =>
-  score !== null &&
+type Dimension = keyof typeof weights;
+
+export interface RepositoryHealthInput {
+  codeQuality: number | null;
+  prActivity: number | null;
+  security: number | null;
+  maintenance: number | null;
+  notApplicable?: Dimension[];
+}
+
+export interface RepositoryHealthResult {
+  overallScore: number | null;
+  status: 'complete' | 'partial' | 'insufficient_data';
+  dimensions: {
+    codeQuality: number | null;
+    prActivity: number | null;
+    security: number | null;
+    maintenance: number | null;
+  };
+  availableDimensions: number;
+  totalDimensions: number;
+  notApplicableDimensions: Dimension[];
+}
+
+const isValidScore = (
+  score: number | null
+): score is number =>
+  typeof score === 'number' &&
   Number.isFinite(score) &&
   score >= 0 &&
   score <= 100;
@@ -29,15 +40,44 @@ const isValidScore = (score: number | null): score is number =>
 export const calculateRepositoryHealth = (
   input: RepositoryHealthInput
 ): RepositoryHealthResult => {
+  const notApplicable = new Set<Dimension>(
+    input.notApplicable ?? []
+  );
+
   const dimensions = {
-    codeQuality: isValidScore(input.codeQuality) ? input.codeQuality : null,
-    prActivity: isValidScore(input.prActivity) ? input.prActivity : null,
-    security: isValidScore(input.security) ? input.security : null,
-    maintenance: isValidScore(input.maintenance) ? input.maintenance : null,
+    codeQuality: isValidScore(input.codeQuality)
+      ? input.codeQuality
+      : null,
+    prActivity: isValidScore(input.prActivity)
+      ? input.prActivity
+      : null,
+    security: isValidScore(input.security)
+      ? input.security
+      : null,
+    maintenance: isValidScore(input.maintenance)
+      ? input.maintenance
+      : null,
   };
 
-  const availableDimensions = Object.values(dimensions)
-    .filter((score) => score !== null).length;
+  for (const dimension of notApplicable) {
+    dimensions[dimension] = null;
+  }
+
+  const allDimensions = Object.keys(weights) as Dimension[];
+
+  const applicableDimensions = allDimensions.filter(
+    (dimension) => !notApplicable.has(dimension)
+  );
+
+  const notApplicableDimensions = allDimensions.filter(
+    (dimension) => notApplicable.has(dimension)
+  );
+
+  const availableDimensions = applicableDimensions.filter(
+    (dimension) => dimensions[dimension] !== null
+  ).length;
+
+  const totalDimensions = applicableDimensions.length;
 
   if (availableDimensions === 0) {
     return {
@@ -45,31 +85,41 @@ export const calculateRepositoryHealth = (
       status: 'insufficient_data',
       dimensions,
       availableDimensions,
-      totalDimensions: 4,
+      totalDimensions,
+      notApplicableDimensions,
     };
   }
 
-  if (availableDimensions !== 4) {
+  if (availableDimensions !== totalDimensions) {
     return {
       overallScore: null,
       status: 'partial',
       dimensions,
       availableDimensions,
-      totalDimensions: 4,
+      totalDimensions,
+      notApplicableDimensions,
     };
   }
 
-  const weightedScore =
-    dimensions.codeQuality! * weights.codeQuality +
-    dimensions.prActivity! * weights.prActivity +
-    dimensions.security! * weights.security +
-    dimensions.maintenance! * weights.maintenance;
+  const applicableWeight = applicableDimensions.reduce(
+    (sum, dimension) => sum + weights[dimension],
+    0
+  );
+
+  const weightedScore = applicableDimensions.reduce(
+    (sum, dimension) =>
+      sum + dimensions[dimension]! * weights[dimension],
+    0
+  );
 
   return {
-    overallScore: Math.round(weightedScore / 100),
+    overallScore: Math.round(
+      weightedScore / applicableWeight
+    ),
     status: 'complete',
     dimensions,
     availableDimensions,
-    totalDimensions: 4,
+    totalDimensions,
+    notApplicableDimensions,
   };
 };

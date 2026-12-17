@@ -726,6 +726,7 @@ export const getPullRequestRisk = async (
     }
 
     const risk = calculatePRRisk({
+      merged: pullRequest.merged,
       aiReview: pullRequest.aiReview
         ? {
             riskLevel: pullRequest.aiReview.riskLevel,
@@ -884,3 +885,4 @@ export const getPullRequestReadiness = async (
     });
   }
 };
+

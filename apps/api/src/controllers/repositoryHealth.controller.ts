@@ -55,6 +55,7 @@ export const fetchRepositoryHealth = async (
         dimensions: health.dimensions,
         availableDimensions: health.availableDimensions,
         totalDimensions: health.totalDimensions,
+        notApplicableDimensions: health.notApplicableDimensions,
       }
     );
 

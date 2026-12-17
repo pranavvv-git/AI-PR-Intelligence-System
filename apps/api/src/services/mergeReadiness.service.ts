@@ -8,6 +8,11 @@ export type ReadinessStatus =
 type Severity = 'critical' | 'high' | 'medium' | 'low';
 type RiskLevel = 'low' | 'medium' | 'high' | 'critical';
 
+interface ReviewFinding {
+  severity: Severity;
+  title: string;
+}
+
 interface ReviewCoverageInput {
   status: 'complete' | 'partial';
   isComplete: boolean;
@@ -18,13 +23,16 @@ interface ReviewCoverageInput {
   reviewedChunks: number;
 }
 
-interface ReviewInput {
+interface AIReviewInput {
   riskLevel: RiskLevel;
-  findings: {
-    severity: Severity;
-    title: string;
-  }[];
+  findings: ReviewFinding[];
   reviewCoverage?: ReviewCoverageInput;
+}
+
+interface SecurityReviewInput {
+  status?: 'complete' | 'partial';
+  riskLevel: RiskLevel;
+  findings: ReviewFinding[];
 }
 
 interface GitHubContextInput {
@@ -52,8 +60,8 @@ interface GitHubContextInput {
 export interface MergeReadinessInput {
   state: 'open' | 'closed';
   merged: boolean;
-  aiReview?: ReviewInput;
-  securityReview?: ReviewInput;
+  aiReview?: AIReviewInput;
+  securityReview?: SecurityReviewInput;
   githubContext?: GitHubContextInput;
   now?: Date;
   maxContextAgeHours?: number;
@@ -237,24 +245,16 @@ export const calculateMergeReadiness = (
     );
   }
 
-  const reviews = [
-    { name: 'AI review', review: input.aiReview },
-    { name: 'Security review', review: input.securityReview },
-  ];
-
-  if (!input.aiReview) {
-    addMissingEvidence('AI code review is unavailable.');
-  }
-
-  if (!input.securityReview) {
-    addMissingEvidence('Security analysis is unavailable.');
-  }
-
   const isAIReviewComplete =
     Boolean(input.aiReview?.reviewCoverage?.isComplete) &&
     input.aiReview?.reviewCoverage?.status === 'complete';
 
-  if (input.aiReview && !isAIReviewComplete) {
+  const isSecurityReviewComplete =
+    input.securityReview?.status === 'complete';
+
+  if (!input.aiReview) {
+    addMissingEvidence('AI code review is unavailable.');
+  } else if (!isAIReviewComplete) {
     addMissingEvidence(
       'AI code review is incomplete. Complete review coverage is required.'
     );
@@ -264,39 +264,52 @@ export const calculateMergeReadiness = (
     );
   }
 
-  if (
-    input.aiReview &&
-    input.securityReview &&
-    isAIReviewComplete
-  ) {
+  if (!input.securityReview) {
+    addMissingEvidence('Security analysis is unavailable.');
+  } else if (!isSecurityReviewComplete) {
+    addMissingEvidence(
+      'Security analysis is incomplete or has an unknown status. Complete security analysis is required.'
+    );
+
+    warnings.push(
+      'Security analysis is incomplete. Merge readiness cannot be confirmed.'
+    );
+  }
+
+  if (isAIReviewComplete && isSecurityReviewComplete) {
     addCheck(
       'analysis',
       'Code and security analysis',
       'passed',
-      'Both analyses are available and AI review coverage is complete.'
+      'Both analyses are available and complete.'
     );
   } else {
     addCheck(
       'analysis',
       'Code and security analysis',
       'unknown',
-      !input.aiReview || !input.securityReview
-        ? 'One or more analyses are missing.'
-        : 'AI review coverage is incomplete.'
+      'Both AI review coverage and security analysis must be complete.'
     );
   }
 
-  // Aggregate AI risk is trusted only when AI review coverage is complete.
-  // Security review aggregate risk remains independently actionable.
-  // Actual high/critical findings always remain blockers.
-  for (const { name, review } of reviews) {
+  const reviews = [
+    {
+      name: 'AI review',
+      review: input.aiReview,
+      isComplete: isAIReviewComplete,
+    },
+    {
+      name: 'Security review',
+      review: input.securityReview,
+      isComplete: isSecurityReviewComplete,
+    },
+  ];
+
+  for (const { name, review, isComplete } of reviews) {
     if (!review) continue;
 
-    const canTrustAggregateRisk =
-      name === 'Security review' || isAIReviewComplete;
-
     if (
-      canTrustAggregateRisk &&
+      isComplete &&
       (review.riskLevel === 'critical' ||
         review.riskLevel === 'high')
     ) {

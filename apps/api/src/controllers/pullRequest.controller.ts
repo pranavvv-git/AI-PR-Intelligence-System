@@ -1,4 +1,4 @@
-import { Request, Response } from 'express';
+﻿import { Request, Response } from 'express';
 import User from '../models/User.js';
 import Repository from '../models/Repository.js';
 import PullRequest from '../models/PullRequest.js';
@@ -244,7 +244,7 @@ export const syncPullRequests = async (
         } else {
           console.warn(
             `GitHub context fetch was incomplete for PR #${pr.number}. ` +
-            'Existing context will be preserved.'
+              'Existing context will be preserved.'
           );
         }
       }
@@ -597,6 +597,7 @@ export const runPullRequestSecurityAnalysis = async (
       reviewType: 'security',
       summary: securityReview.summary,
       riskLevel: securityReview.riskLevel,
+      securityStatus: securityReview.status,
       findings: securityReview.findings,
       reviewedAt: securityReview.analyzedAt,
     });
@@ -752,6 +753,7 @@ export const getPullRequestRisk = async (
 
       securityReview: pullRequest.securityReview
         ? {
+            status: pullRequest.securityReview.status,
             riskLevel: pullRequest.securityReview.riskLevel,
             findings: pullRequest.securityReview.findings.map((finding) => ({
               severity: finding.severity,
@@ -849,6 +851,7 @@ export const getPullRequestReadiness = async (
 
       securityReview: pullRequest.securityReview
         ? {
+            status: pullRequest.securityReview.status,
             riskLevel: pullRequest.securityReview.riskLevel,
             findings: pullRequest.securityReview.findings.map((finding) => ({
               severity: finding.severity,

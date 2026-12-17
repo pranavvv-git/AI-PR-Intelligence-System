@@ -21,6 +21,7 @@ const cleanAIReview = {
 };
 
 const cleanSecurityReview = {
+  status: 'complete' as const,
   riskLevel: 'low' as const,
   findings: [],
 };
@@ -32,7 +33,7 @@ test('returns insufficient data when no reviews exist', () => {
   assert.equal(result.recommendation, 'Needs Review');
 });
 
-test('recommends safe merge when both reviews are clean and AI coverage is complete', () => {
+test('recommends safe merge when both reviews are clean and complete', () => {
   const result = calculatePRRisk({
     aiReview: cleanAIReview,
     securityReview: cleanSecurityReview,
@@ -95,6 +96,7 @@ test('classifies critical security findings as high risk', () => {
   const result = calculatePRRisk({
     aiReview: cleanAIReview,
     securityReview: {
+      ...cleanSecurityReview,
       riskLevel: 'critical',
       findings: [{
         severity: 'critical',
@@ -136,4 +138,69 @@ test('caps the risk score at 100', () => {
   });
 
   assert.equal(result.riskScore, 100);
+});
+
+test('does not recommend safe merge when security review is partial', () => {
+  const result = calculatePRRisk({
+    aiReview: cleanAIReview,
+    securityReview: {
+      ...cleanSecurityReview,
+      status: 'partial',
+    },
+  });
+
+  assert.equal(result.recommendation, 'Needs Review');
+});
+
+test('does not recommend safe merge when legacy security status is missing', () => {
+  const { status, ...legacySecurityReview } = cleanSecurityReview;
+
+  const result = calculatePRRisk({
+    aiReview: cleanAIReview,
+    securityReview: legacySecurityReview,
+  });
+
+  assert.equal(result.recommendation, 'Needs Review');
+});
+
+test('preserves critical risk classification for partial security reviews', () => {
+  const result = calculatePRRisk({
+    aiReview: cleanAIReview,
+    securityReview: {
+      status: 'partial',
+      riskLevel: 'high',
+      findings: [{
+        severity: 'critical',
+        title: 'Critical security issue',
+        category: 'authentication',
+        file: 'src/auth.ts',
+        description: 'Requires resolution.',
+        confidence: 0.99,
+      }],
+    },
+  });
+
+  assert.equal(result.riskLevel, 'critical');
+  assert.equal(result.recommendation, 'High Risk');
+});
+
+test('preserves high risk classification for high security findings in partial reviews', () => {
+  const result = calculatePRRisk({
+    aiReview: cleanAIReview,
+    securityReview: {
+      status: 'partial',
+      riskLevel: 'high',
+      findings: [{
+        severity: 'high',
+        title: 'High security issue',
+        category: 'authorization',
+        file: 'src/auth.ts',
+        description: 'Requires review.',
+        confidence: 0.95,
+      }],
+    },
+  });
+
+  assert.equal(result.riskLevel, 'high');
+  assert.equal(result.recommendation, 'High Risk');
 });

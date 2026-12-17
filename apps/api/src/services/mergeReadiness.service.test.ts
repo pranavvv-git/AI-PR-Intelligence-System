@@ -1,4 +1,5 @@
-﻿import { describe, it } from 'node:test';
+﻿
+import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 
 import { calculateMergeReadiness } from './mergeReadiness.service.js';
@@ -33,6 +34,7 @@ const validInput = {
     reviewCoverage: completeCoverage,
   },
   securityReview: {
+    status: 'complete' as const,
     riskLevel: 'low' as const,
     findings: [],
   },
@@ -60,7 +62,7 @@ const validInput = {
 };
 
 describe('calculateMergeReadiness', () => {
-  it('returns ready when all evidence passes and AI coverage is complete', () => {
+  it('returns ready when all evidence passes and both reviews are complete', () => {
     const result = calculateMergeReadiness(validInput);
 
     assert.equal(result.status, 'ready');
@@ -168,6 +170,7 @@ describe('calculateMergeReadiness', () => {
     const result = calculateMergeReadiness({
       ...validInput,
       securityReview: {
+        ...validInput.securityReview,
         riskLevel: 'critical',
         findings: [
           {
@@ -195,10 +198,11 @@ describe('calculateMergeReadiness', () => {
     assert.equal(result.canMergeBasedOnAvailableEvidence, false);
   });
 
-  it('returns blocked when security review risk level is critical even without findings', () => {
+  it('returns blocked when complete security review risk level is critical even without findings', () => {
     const result = calculateMergeReadiness({
       ...validInput,
       securityReview: {
+        ...validInput.securityReview,
         riskLevel: 'critical',
         findings: [],
       },
@@ -430,6 +434,63 @@ describe('calculateMergeReadiness', () => {
     assert.ok(
       result.missingEvidence.some((item) =>
         item.toLowerCase().includes('ci')
+      )
+    );
+  });
+
+  it('returns insufficient_data when security review is partial', () => {
+    const result = calculateMergeReadiness({
+      ...validInput,
+      securityReview: {
+        ...validInput.securityReview,
+        status: 'partial',
+      },
+    });
+
+    assert.equal(result.status, 'insufficient_data');
+    assert.equal(result.canMergeBasedOnAvailableEvidence, false);
+
+    assert.ok(
+      result.missingEvidence.some((item) =>
+        item.includes('Security analysis is incomplete')
+      )
+    );
+  });
+
+  it('returns insufficient_data when legacy security review status is missing', () => {
+    const { status, ...legacySecurityReview } =
+      validInput.securityReview;
+
+    const result = calculateMergeReadiness({
+      ...validInput,
+      securityReview: legacySecurityReview,
+    });
+
+    assert.equal(result.status, 'insufficient_data');
+    assert.equal(result.canMergeBasedOnAvailableEvidence, false);
+  });
+
+  it('returns blocked when partial security review contains a critical finding', () => {
+    const result = calculateMergeReadiness({
+      ...validInput,
+      securityReview: {
+        status: 'partial',
+        riskLevel: 'critical',
+        findings: [
+          {
+            severity: 'critical',
+            title: 'Critical issue in partial security analysis',
+          },
+        ],
+      },
+    });
+
+    assert.equal(result.status, 'blocked');
+    assert.equal(result.canMergeBasedOnAvailableEvidence, false);
+
+    assert.ok(
+      result.blockers.includes(
+        'CRITICAL finding: Critical issue in partial security analysis'
       )
     );
   });

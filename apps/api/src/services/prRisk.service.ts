@@ -27,6 +27,7 @@ interface AIReviewInput {
 }
 
 interface SecurityReviewInput {
+  status?: 'complete' | 'partial';
   riskLevel: RiskLevel;
   findings: (ReviewFinding & {
     confidence: number;
@@ -81,6 +82,10 @@ export const calculatePRRisk = ({
   const isAIReviewComplete =
     Boolean(aiReview?.reviewCoverage?.isComplete) &&
     aiReview?.reviewCoverage?.status === 'complete';
+
+  // Missing status in legacy records is treated as incomplete.
+  const isSecurityReviewComplete =
+    securityReview?.status === 'complete';
 
   const reasons: string[] = [];
 
@@ -153,6 +158,12 @@ export const calculatePRRisk = ({
     );
   }
 
+  if (securityReview && !isSecurityReviewComplete) {
+    reasons.push(
+      'Security analysis is incomplete or has an unknown status. Complete security analysis is required for merge confidence.'
+    );
+  }
+
   if (!aiReview && !securityReview) {
     return {
       riskScore: 0,
@@ -177,6 +188,7 @@ export const calculatePRRisk = ({
       : !aiReview ||
           !isAIReviewComplete ||
           !securityReview ||
+          !isSecurityReviewComplete ||
           hasAnyFinding
         ? 'Needs Review'
         : 'Safe to Merge';
